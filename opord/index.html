@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Det 250 SPMT OPORD Generator</title>
+<meta name="description" content="Build the weekly Det 250 SPMT OPORD as a ready-to-route Word document. Runs entirely in your browser - no AI, no server.">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <a class="back-link" href="../">&larr; A5 Hub</a>
+    <div class="brand-mark" aria-hidden="true">250</div>
+    <div>
+      <h1>SPMT OPORD Generator</h1>
+      <p class="sub">AFROTC Detachment 250 &middot; builds the weekly OPORD .docx in your browser</p>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button type="button" id="btn-sample" class="btn">Load Sample Week (Demo)</button>
+    <button type="button" id="btn-save" class="btn">Save Draft (.json)</button>
+    <button type="button" id="btn-load" class="btn">Load Draft</button>
+    <input type="file" id="file-draft" accept=".json,application/json" hidden>
+    <button type="button" id="btn-new" class="btn btn-ghost">New Blank Week</button>
+    <button type="button" id="btn-theme" class="btn btn-ghost" title="Switch light / dark">Theme</button>
+    <button type="button" id="btn-download" class="btn btn-primary btn-big">Download OPORD (.docx)</button>
+  </div>
+</header>
+
+<div class="layout">
+  <main class="main">
+    <nav id="tabs" class="tabs" role="tablist" aria-label="OPORD sections"></nav>
+    <section id="panel" class="panel" role="tabpanel"></section>
+  </main>
+  <aside class="side" id="side" aria-live="polite"></aside>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<footer class="foot">
+  <p><strong>Private by design:</strong> everything runs in your browser. Nothing you type or upload leaves this page. No AI, no accounts, no server. The only network calls are the optional weather buttons (<code>api.weather.gov</code> and <code>api.open-meteo.com</code>). Drafts are autosaved in this browser only - use <em>Save Draft</em> to keep a copy.</p>
+  <p>Template: Det 250 SPMT OPORD (sanitized). Always review the finished OPORD before routing it for approval.</p>
+</footer>
+
+<script src="js/vendor/jszip.min.js"></script>
+<script src="js/template-embedded.js"></script>
+<script src="js/opord-model.js"></script>
+<script src="js/docx-builder.js"></script>
+<script src="js/weather.js"></script>
+<script src="js/importers.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

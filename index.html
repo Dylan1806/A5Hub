@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A5 Hub · AFROTC Det 250 Plans &amp; Operations</title>
+<meta name="description" content="Standalone planning tools and live Spring 2027 reference workbooks for AFROTC Detachment 250 A5 Plans &amp; Operations. 100% client-side.">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/hub.css">
+</head>
+<body>
+<div class="grid-bg" aria-hidden="true"></div>
+<div class="glow glow-a" aria-hidden="true"></div>
+<div class="glow glow-b" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="callsign"><span class="mark" aria-hidden="true">A5</span><span class="mono">DET 250 // A5 HUB</span></div>
+    <div class="status-pill" role="status" aria-live="off" title="Current time in Ames, Iowa (Central Time)">
+      <span class="pulse" aria-hidden="true"></span>
+      <span class="mono">AMES, IA</span>
+      <time class="mono" id="clock" datetime="">--:--:-- CT</time>
+      <span class="mono sep" aria-hidden="true">|</span>
+      <span class="mono" id="date">---</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="badge mono"><span class="dot" aria-hidden="true"></span>AFROTC DETACHMENT 250 · A5 PLANS &amp; OPERATIONS</p>
+    <h1>A5 Hub</h1>
+    <p class="lede">Standalone planning tools and live Spring 2027 reference workbooks—100% client-side, zero logins required for tools.</p>
+    <ul class="hero-stats mono" aria-label="Hub facts">
+      <li><b>2</b> planning tools</li>
+      <li><b>0</b> servers</li>
+      <li><b>0</b> logins for tools</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="tools-h">
+    <h2 class="section-title mono" id="tools-h"><span class="num">01</span> PRIMARY TOOLS</h2>
+    <div class="tools">
+      <a class="card tool gold" href="./opord/" id="card-opord">
+        <span class="corner tl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
+        <span class="tag mono">DOCX BUILDER · STANDALONE</span>
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5h17l9 9v29H12z"/><path d="M29 5v9h9"/><path d="M18 24h14M18 30h14M18 36h8"/></svg>
+        </span>
+        <h3>SPMT OPORD Generator</h3>
+        <p>Build weekly Det 250 SPMT OPORD <code>.docx</code> files directly in the browser with Ames weather, DAFI 90-802 risk presets, and automatic weekly hours checks.</p>
+        <span class="cta">Launch OPORD Generator <span class="arr" aria-hidden="true">→</span></span>
+      </a>
+
+      <a class="card tool sky" href="https://dylan1806.github.io/ObjectiveTracker/" id="card-tracker">
+        <span class="corner tl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
+        <span class="tag mono">PDF GENERATOR · LIVE TRACKER</span>
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="34" height="34" rx="3"/><path d="M14 17l3 3 5-6M14 29l3 3 5-6"/><path d="M27 18h9M27 30h9"/></svg>
+        </span>
+        <h3>S27 Objective Tracker</h3>
+        <p>Compile 1-page compact and 2-page printable LLAB objective sheets by cadet list, AS class, or Flight with P1/P2/P3 proficiency keys.</p>
+        <span class="cta">Launch Objective Tracker <span class="arr" aria-hidden="true">→</span></span>
+      </a>
+    </div>
+  </section>
+
+  <section aria-labelledby="links-h">
+    <h2 class="section-title mono" id="links-h"><span class="num">02</span> QUICK LINKS · LIVE CLOUD FILES</h2>
+    <div class="links">
+      <a class="card link" href="https://iowastate.sharepoint.com/:x:/s/Detachment250-POCChat/cQrOxRQAlJHWQpQmiXSDfhs8EgUDfXAzHrX1E12SM2xGzrJs2Q" target="_blank" rel="noopener noreferrer" id="card-xlsx">
+        <span class="tag mono">SHAREPOINT · EXCEL</span>
+        <h3>S27 Objective Tracker (Excel)</h3>
+        <p>Master workbook on Det 250 SharePoint. Opens in a new tab; Iowa State sign-in required.</p>
+        <span class="cta small">Open workbook <span class="arr" aria-hidden="true">↗</span></span>
+      </a>
+
+      <div class="card link llab" id="card-llab" data-state="empty">
+        <span class="tag mono">SCHEDULE · QUICK LINK</span>
+        <h3>S27 LLAB Schedule</h3>
+
+        <div class="llab-view" id="llab-view">
+          <p class="llab-status" id="llab-status"><span class="chip mono" id="llab-chip">LINK PENDING</span> <span id="llab-msg">Link pending. Add the schedule link once it is shared.</span></p>
+          <div class="llab-actions">
+            <button type="button" class="btn primary" id="llab-set">Set Link</button>
+            <a class="btn primary" id="llab-open" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Schedule <span aria-hidden="true">↗</span></a>
+            <button type="button" class="btn ghost small" id="llab-edit" hidden>Edit</button>
+          </div>
+        </div>
+
+        <form class="llab-form" id="llab-form" hidden novalidate>
+          <label for="llab-url" class="mono">ADD SCHEDULE LINK</label>
+          <input type="url" id="llab-url" placeholder="https://…" autocomplete="off" spellcheck="false" inputmode="url">
+          <p class="error" id="llab-error" role="alert" hidden>Enter a full link starting with http:// or https://</p>
+          <div class="llab-actions">
+            <button type="submit" class="btn primary">Save</button>
+            <button type="button" class="btn ghost" id="llab-cancel">Cancel</button>
+            <button type="button" class="btn ghost danger" id="llab-clear" hidden>Clear</button>
+          </div>
+          <p class="fine">Saved only in this browser.</p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p class="mono">A5 HUB · AFROTC DET 250 · SPRING 2027</p>
+  <p>Tools run entirely in your browser. Nothing you enter is uploaded. SharePoint workbooks require an Iowa State sign-in.</p>
+</footer>
+
+<script src="js/hub.js"></script>
+</body>
+</html>

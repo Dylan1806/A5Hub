@@ -1,0 +1,4 @@
+node_modules/
+*.log
+sample_generated_OPORD.docx
+.DS_Store

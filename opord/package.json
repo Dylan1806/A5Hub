@@ -1,0 +1,12 @@
+{
+  "name": "det250-spmt-opord-generator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone browser tool that builds the weekly AFROTC Det 250 SPMT OPORD as a .docx. No AI, no backend.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "embed-template": "node tools/embed-template.js",
+    "sample": "node tools/make-sample.js sample_generated_OPORD.docx"
+  },
+  "license": "UNLICENSED"
+}
