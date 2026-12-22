@@ -36,7 +36,7 @@ h2 { margin: 0 0 6px; }
 .legend .filled { background: var(--fill); border-color: var(--blue); }
 .grid-wrap { overflow: auto; background: #fff; border: 1px solid #cfd8e3; border-radius: 10px; max-height: calc(100vh - 290px); }
 table.grid { border-collapse: separate; border-spacing: 0; width: 100%; }
-table.grid th, table.grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 6px; text-align: center; }
+table.grid th, table.grid td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 6px; text-align: center; vertical-align: middle; }
 table.grid thead th { position: sticky; top: 0; background: #e8edf4; z-index: 2; font-size: 14px; }
 table.grid thead tr.ids th { top: 0; }
 table.grid thead th.obj-col { padding: 0; }
@@ -78,16 +78,12 @@ td.cell .prior { display: block; font-size: 11px; font-weight: 500; color: #6b76
 .picker-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
 .check { font-size: 56px; color: var(--ok); }
 .done-actions { display: flex; justify-content: center; flex-wrap: wrap; }
-.picker-buttons.other { grid-template-columns: repeat(3, 1fr); margin-top: 10px; }
+.picker-buttons.other { grid-template-columns: repeat(2, 1fr); margin-top: 10px; }
 .picker-buttons button.alt { border-color: #8a6d1f; background: #fff8e1; font-size: 22px; min-height: 72px; }
 .picker-buttons button.alt.current { background: #8a6d1f; color: #fff; }
-.picker-buttons button.rowbtn { border-style: dashed; font-size: 17px; }
 td.cell.filled.alt { background: #fff1c2; box-shadow: inset 0 0 0 2px #8a6d1f; }
 td.cell.filled.alt .box { font-size: 18px; }
 .legend .sw.alt { background: #fff1c2; border-color: #8a6d1f; font-weight: 700; }
-table.grid td.name { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 54px; }
-.row-absent { border: 1px dashed #8a6d1f; background: #fffdf5; color: #6b5416; border-radius: 8px; font-size: 12px; padding: 4px 7px; min-height: 32px; cursor: pointer; white-space: nowrap; }
-.row-absent.on { background: #fff1c2; border-style: solid; font-weight: 700; }
 .done-status { font-weight: 600; padding: 10px 14px; border-radius: 10px; background: #eef2f7; }
 .done-status[data-kind="sent"] { background: #eef8ea; color: #1f7a3a; }
 .done-status[data-kind="queued"] { background: #fff8e1; color: #6b5416; }

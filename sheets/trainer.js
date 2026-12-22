@@ -166,6 +166,7 @@
     $("sheetTitle").textContent = s.title;
     $("sheetMeta").textContent = [`Trainer: ${s.trainer}`, s.room ? `Room ${s.room}` : "", s.teamLead ? `Team Lead: ${s.teamLead}` : "", state.packet.weekLabel || ""].filter(Boolean).join(" · ");
     $("submitMsg").textContent = "";
+    delete $("submitMsg").dataset.blankWarn;
     renderGrid();
     show("sheetView");
     window.scrollTo(0, 0);
@@ -186,18 +187,27 @@
         const prior = cell.status === "partial" && cell.prior ? `<span class="prior">now ${esc(cell.prior)}</span>` : "";
         return `<td class="cell open ${v ? "filled" : ""} ${v === "A" || v === "NCG" ? "alt" : ""}"><button type="button" class="box" data-ci="${ci}" data-oi="${oi}" aria-label="${esc(c.name)} ${esc(s.objectives[oi].id)}">${esc(v)}${v ? "" : prior}</button></td>`;
       }).join("");
-      const openIdx = c.cells.map((cell, oi) => (isOpen(cell) ? oi : -1)).filter((oi) => oi >= 0);
-      const allAbsent = openIdx.length > 0 && openIdx.every((oi) => state.marks[ci + ":" + oi] === "A");
-      const rowBtn = openIdx.length ? `<button type="button" class="row-absent ${allAbsent ? "on" : ""}" data-row-absent="${ci}" title="Mark every open box in this row A (absent)">${allAbsent ? "A ✓" : "A row"}</button>` : "";
-      return `<tr class="${groupStart ? "group-start" : ""}"><td class="cls">${esc(c.className)}</td><td class="name"><span>${esc(c.name)}</span>${rowBtn}</td>${cells}</tr>`;
+      return `<tr class="${groupStart ? "group-start" : ""}"><td class="cls">${esc(c.className)}</td><td class="name">${esc(c.name)}</td>${cells}</tr>`;
     }).join("");
     $("grid").innerHTML = `<thead>${head1}</thead><tbody>${examples}${rows}</tbody>`;
     updateProgress();
   }
 
+  function blankBoxesMessage(blank) {
+    if (blank <= 0) return "";
+    if (blank === 1) return "1 open box is still blank. Mark every open box with a proficiency, A, or NCG before submitting.";
+    return `${blank} open boxes are still blank. Mark every open box with a proficiency, A, or NCG before submitting.`;
+  }
+
   function updateProgress() {
     const c = counts(state.sheet, state.marks);
     $("progressPill").textContent = `${c.filled} of ${c.open} open boxes marked`;
+    const msg = $("submitMsg");
+    if (msg.dataset.blankWarn === "1") {
+      const blank = c.open - c.filled;
+      msg.textContent = blankBoxesMessage(blank);
+      if (!blank) delete msg.dataset.blankWarn;
+    }
   }
 
   function openPicker(ci, oi) {
@@ -294,22 +304,6 @@
     renderGrid();
   }
 
-  // Per-cadet absent: set every open box in the row to A (or clear them if all are already A).
-  function toggleRowAbsent(ci, forceSet) {
-    const c = state.sheet.cadets[ci];
-    const openIdx = c.cells.map((cell, oi) => (isOpen(cell) ? oi : -1)).filter((oi) => oi >= 0);
-    const allAbsent = openIdx.length > 0 && openIdx.every((oi) => state.marks[ci + ":" + oi] === "A");
-    const others = openIdx.some((oi) => state.marks[ci + ":" + oi] && state.marks[ci + ":" + oi] !== "A");
-    if (allAbsent && !forceSet) {
-      for (const oi of openIdx) delete state.marks[ci + ":" + oi];
-    } else {
-      if (others && !confirm(`${c.name} already has marks in this row. Replace them with A (absent)?`)) return;
-      for (const oi of openIdx) state.marks[ci + ":" + oi] = "A";
-    }
-    lsSet(draftKey(state.sheet), state.marks);
-    renderGrid();
-  }
-
   function buildSubmission() {
     const s = state.sheet;
     const p = state.packet;
@@ -375,7 +369,14 @@
 
   async function submit() {
     const c = counts(state.sheet, state.marks);
-    if (c.filled < c.open && !confirm(`${c.open - c.filled} open box(es) are still blank. Submit anyway?`)) return;
+    const blank = c.open - c.filled;
+    if (blank > 0) {
+      $("submitMsg").dataset.blankWarn = "1";
+      $("submitMsg").textContent = blankBoxesMessage(blank);
+      return;
+    }
+    $("submitMsg").textContent = "";
+    delete $("submitMsg").dataset.blankWarn;
     const sub = buildSubmission();
     state.lastSubmission = sub;
     lsSet(doneKey(state.sheet), sub.submittedAt);
@@ -492,15 +493,12 @@
     $("grid").onclick = (e) => {
       const ob = e.target.closest("[data-obj-info]");
       if (ob) { openObjectiveModal(+ob.dataset.objInfo); return; }
-      const rb = e.target.closest("[data-row-absent]");
-      if (rb) { toggleRowAbsent(+rb.dataset.rowAbsent); return; }
       const b = e.target.closest("button.box[data-ci]");
       if (b) openPicker(+b.dataset.ci, +b.dataset.oi);
     };
     $("picker").onclick = (e) => {
       const b = e.target.closest("[data-level]");
       if (b) { setMark(b.dataset.level); return; }
-      if (e.target.closest("#rowAbsentBtn") && state.picker) { const ci = state.picker.ci; closePicker(); toggleRowAbsent(ci, true); return; }
       if (e.target.id === "pickerObjInfoBtn" && state.picker) { const oi = state.picker.oi; closePicker(); openObjectiveModal(oi); return; }
       if (e.target.id === "pickerClose" || e.target.id === "picker") closePicker();
     };
