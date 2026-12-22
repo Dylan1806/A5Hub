@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A5 Digital Sheet Collector</title>
+<link rel="stylesheet" href="collector.css">
+</head>
+<body>
+<header class="top">
+  <a class="hub-back" href="../../">&larr; A5 Hub</a>
+  <div>
+    <div class="eyebrow">AFROTC Det 250 · A5</div>
+    <h1>Objective Sheet Collector</h1>
+    <p class="sub">Gather the trainers' digital submissions (and any returned PDF sheets), check them, and download one Excel workbook laid out like the Master Sheet.</p>
+  </div>
+</header>
+
+<main>
+  <section class="panel inputs">
+    <div id="dropzone" class="dropzone" tabindex="0">
+      <strong>Drop submissions here</strong>
+      <span>trainer submission .json files · the week packet .json · returned PDF / PNG / JPG sheets · several at once</span>
+      <input id="fileInput" type="file" multiple accept=".json,application/json,.pdf,application/pdf,image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
+    </div>
+    <div class="master-box">
+      <label class="file-label">
+        <span>Master workbook (for row order, column order &amp; name matching)</span>
+        <input id="masterInput" type="file" accept=".xlsx">
+      </label>
+      <div id="masterStatus" class="status">No master workbook loaded.</div>
+      <p class="hint">Read only in this browser. Nothing is uploaded or written back to SharePoint.</p>
+      <div class="folder-box" style="margin-top:12px;border-top:1px solid #e3e7ee;padding-top:10px">
+        <div style="font-weight:600">Submissions folder (Google Drive: S27 Objective Tracker Sheets)</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+          <label class="btn small">Choose synced folder…<input id="folderInput" type="file" webkitdirectory multiple hidden></label>
+        </div>
+        <div id="folderStatus" class="status">No folder chosen yet.</div>
+        <p class="hint">Download the week's submission files from the Drive folder (or sync it with Google Drive for desktop), then choose that folder here. Subfolders are included. If a trainer submitted more than once, only the newest submission is combined; older ones stay in the folder as backups. You can also drop individual .json files above.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="progress" class="panel hidden">
+    <div class="progress-bar"><div id="progressFill"></div></div>
+    <div id="progressText" class="status">Working…</div>
+  </section>
+
+  <section id="results" class="hidden">
+    <section class="panel">
+      <div class="summary-grid" id="summaryCards"></div>
+      <div class="actions">
+        <button id="downloadBtn" class="btn primary">Download combined Excel</button>
+        <button id="clearBtn" class="btn ghost">Clear all</button>
+      </div>
+      <div id="missingBox"></div>
+      <div id="conflictBox"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Received sheets</h2>
+      <table class="list" id="sourcesTable"></table>
+    </section>
+
+    <section class="panel">
+      <h2>Master Layout preview</h2>
+      <p class="hint">Same rows and objective columns as the Master Sheet. Only new values are shown. Red = conflict (two sheets disagree); pick the right value below or fix it in Excel.</p>
+      <div class="scroll"><table class="ml" id="masterLayout"></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>All entered values</h2>
+      <div class="scroll"><table class="list" id="entriesTable"></table></div>
+    </section>
+  </section>
+</main>
+
+<script src="vendor/exceljs/exceljs.min.js"></script>
+<script src="vendor/tesseract/tesseract.min.js"></script>
+<script src="js/engine-core.js"></script>
+<script src="js/reader.js"></script>
+<script src="js/objective-ids.js"></script>
+<script src="js/combine.js"></script>
+<script type="module" src="js/collector.js"></script>
+</body>
+</html>

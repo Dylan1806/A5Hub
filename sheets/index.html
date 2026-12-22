@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Digital Objective Sheet · Trainer</title>
+<link rel="stylesheet" href="trainer.css">
+</head>
+<body>
+<header class="top">
+  <a class="hub-back" href="../">&larr; A5 Hub</a>
+  <div>
+    <div class="eyebrow">AFROTC Det 250 · A5</div>
+    <h1>Digital Objective Sheet</h1>
+  </div>
+  <div class="top-right">
+    <span id="weekLabel" class="week"></span>
+    <button type="button" class="btn ghost" id="changePacketBtn">Change week packet</button>
+  </div>
+</header>
+
+<main>
+  <!-- Step 1: load packet -->
+  <section id="loadView" class="panel center">
+    <h2>Load this week's sheets</h2>
+    <p>Open the <b>week packet</b> (.json) the A5 made from the Objective Tracker sheets. It stays on this iPad until a new one is loaded.</p>
+    <label class="btn primary big">Choose week packet<input id="packetInput" type="file" accept=".json,application/json" hidden></label>
+    <p id="loadMsg" class="msg"></p>
+  </section>
+
+  <!-- Step 2: pick trainer -->
+  <section id="pickView" class="panel hidden">
+    <h2>Who are you?</h2>
+    <p class="sub">Tap your name to open the sheet made for you.</p>
+    <div id="trainerGrid" class="trainer-grid"></div>
+  </section>
+
+  <!-- Step 3: fill sheet -->
+  <section id="sheetView" class="hidden">
+    <div class="sheet-head">
+      <button type="button" class="btn" id="backBtn">‹ Trainers</button>
+      <div class="sheet-title">
+        <h2 id="sheetTitle"></h2>
+        <div id="sheetMeta" class="sub"></div>
+      </div>
+      <div class="progress-pill" id="progressPill"></div>
+    </div>
+    <div class="legend">
+      <span><i class="sw gray"></i> Gray = already achieved (locked)</span>
+      <span><i class="sw gray">--</i> = not applicable (locked)</span>
+      <span><i class="sw open"></i> Tap an open box to mark it</span>
+      <span><i class="sw filled"></i> Marked</span>
+      <span><i class="sw alt">A</i> Absent · <b>NCG</b> No chance given</span>
+    </div>
+    <div class="grid-wrap">
+      <table class="grid" id="grid"></table>
+    </div>
+    <div class="submit-bar">
+      <div id="submitMsg" class="msg"></div>
+      <button type="button" class="btn" id="clearBtn">Clear my marks</button>
+      <button type="button" class="btn primary big" id="submitBtn">Submit sheet</button>
+    </div>
+  </section>
+
+  <!-- Step 4: submitted -->
+  <section id="doneView" class="panel center hidden">
+    <div class="check">✓</div>
+    <h2 id="doneTitle">Submitted</h2>
+    <p id="doneText"></p>
+    <p id="doneStatus" class="done-status"></p>
+    <div class="done-actions">
+      <button type="button" class="btn big" id="retryBtn" hidden>Retry sending</button>
+      <button type="button" class="btn big" id="shareBtn" hidden>Share / Save backup copy</button>
+      <button type="button" class="btn big" id="nextTrainerBtn">Next trainer</button>
+    </div>
+    <p class="sub" id="doneHint"></p>
+  </section>
+</main>
+
+<!-- mark picker -->
+<div id="picker" class="picker hidden" role="dialog" aria-label="Choose proficiency">
+  <div class="picker-card">
+    <div id="pickerLabel" class="picker-label"></div>
+    <div class="picker-buttons">
+      <button type="button" data-level="Ka">Ka<small>Remember</small></button>
+      <button type="button" data-level="Kb">Kb<small>Understand</small></button>
+      <button type="button" data-level="P1">P1<small>Partial</small></button>
+      <button type="button" data-level="P2">P2<small>Competent</small></button>
+      <button type="button" data-level="P3">P3<small>Highly prof.</small></button>
+    </div>
+    <div class="picker-buttons other">
+      <button type="button" data-level="A" class="alt">A<small>Absent</small></button>
+      <button type="button" data-level="NCG" class="alt">NCG<small>No chance given</small></button>
+      <button type="button" id="rowAbsentBtn" class="alt rowbtn">A for whole row<small>Cadet absent</small></button>
+    </div>
+    <div class="picker-actions">
+      <button type="button" class="btn" data-level="">Clear</button>
+      <button type="button" class="btn" id="pickerClose">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="trainer.js"></script>
+</body>
+</html>
