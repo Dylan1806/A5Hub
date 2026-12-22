@@ -48,3 +48,12 @@ main, #results { grid-template-columns: minmax(0, 1fr); }
 /* Back link to the A5 Hub */
 .hub-back { display: inline-block; align-self: flex-start; color: inherit; text-decoration: none; font-weight: 600; white-space: nowrap; padding: 6px 10px; border: 1px solid currentColor; border-radius: 8px; margin-right: 14px; }
 .top { display: flex; align-items: flex-start; }
+
+/* Drive auto-pull card */
+.drive-pull-panel { border-color: #bfd7f5; background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%); }
+.drive-pull-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px; }
+.inline-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #24344d; }
+.inline-field input, .inline-field select { font: inherit; font-weight: 400; padding: 7px 10px; border: 1px solid #b7c1cf; border-radius: 8px; min-width: 220px; background: #fff; }
+.inline-field select { min-width: 170px; }
+#drivePullStatus.ok { color: #1f7a3a; font-weight: 600; }
+#drivePullStatus.err { color: #a33; font-weight: 600; }
