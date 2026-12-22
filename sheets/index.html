@@ -16,21 +16,26 @@
   </div>
   <div class="top-right">
     <span id="weekLabel" class="week"></span>
-    <button type="button" class="btn ghost" id="changePacketBtn">Change week packet</button>
+    <button type="button" class="btn ghost" id="refreshPacketBtn" title="Check Drive for the latest published packet">Refresh packet</button>
+    <button type="button" class="btn ghost" id="changePacketBtn">Load file</button>
   </div>
 </header>
 
 <main>
-  <!-- Step 1: load packet -->
+  <!-- Step 1: auto-load / manual fallback -->
   <section id="loadView" class="panel center">
-    <h2>Load this week's sheets</h2>
-    <p>Open the <b>week packet</b> (.json) the A5 made from the Objective Tracker sheets. It stays on this iPad until a new one is loaded.</p>
-    <label class="btn primary big">Choose week packet<input id="packetInput" type="file" accept=".json,application/json" hidden></label>
+    <h2 id="loadTitle">Loading this week's sheets…</h2>
+    <p id="loadSub">Checking for the week packet published by the A5.</p>
+    <div class="load-actions">
+      <button type="button" class="btn primary big" id="retryPacketBtn">Retry published packet</button>
+      <label class="btn big">Choose packet file (.json)<input id="packetInput" type="file" accept=".json,application/json" hidden></label>
+    </div>
     <p id="loadMsg" class="msg"></p>
   </section>
 
   <!-- Step 2: pick trainer -->
   <section id="pickView" class="panel hidden">
+    <div id="packetBanner" class="packet-banner hidden"></div>
     <h2>Who are you?</h2>
     <p class="sub">Tap your name to open the sheet made for you.</p>
     <div id="trainerGrid" class="trainer-grid"></div>
@@ -52,6 +57,7 @@
       <span><i class="sw open"></i> Tap an open box to mark it</span>
       <span><i class="sw filled"></i> Marked</span>
       <span><i class="sw alt">A</i> Absent · <b>NCG</b> No chance given</span>
+      <span><b>ⓘ Tap any objective header</b> for proficiency meanings</span>
     </div>
     <div class="grid-wrap">
       <table class="grid" id="grid"></table>
@@ -79,16 +85,12 @@
 </main>
 
 <!-- mark picker -->
-<div id="picker" class="picker hidden" role="dialog" aria-label="Choose proficiency">
+<div id="picker" class="picker hidden" role="dialog" aria-modal="true" aria-label="Choose proficiency">
   <div class="picker-card">
     <div id="pickerLabel" class="picker-label"></div>
-    <div class="picker-buttons">
-      <button type="button" data-level="Ka">Ka<small>Remember</small></button>
-      <button type="button" data-level="Kb">Kb<small>Understand</small></button>
-      <button type="button" data-level="P1">P1<small>Partial</small></button>
-      <button type="button" data-level="P2">P2<small>Competent</small></button>
-      <button type="button" data-level="P3">P3<small>Highly prof.</small></button>
-    </div>
+    <div id="pickerSub" class="picker-sub hidden"></div>
+    <div id="pickerCriteria" class="picker-criteria hidden"></div>
+    <div id="pickerProfButtons" class="picker-buttons"></div>
     <div class="picker-buttons other">
       <button type="button" data-level="A" class="alt">A<small>Absent</small></button>
       <button type="button" data-level="NCG" class="alt">NCG<small>No chance given</small></button>
@@ -96,8 +98,38 @@
     </div>
     <div class="picker-actions">
       <button type="button" class="btn" data-level="">Clear</button>
+      <button type="button" class="btn" id="pickerObjInfoBtn">All levels ⓘ</button>
       <button type="button" class="btn" id="pickerClose">Cancel</button>
     </div>
+  </div>
+</div>
+
+<!-- objective proficiency detail modal -->
+<div id="objModal" class="picker hidden" role="dialog" aria-modal="true" aria-label="Objective proficiency details">
+  <div class="picker-card obj-modal-card obj-tab-card">
+    <div class="obj-modal-head">
+      <div class="obj-modal-id">Objective Proficiencies</div>
+      <button type="button" class="btn" id="objModalClose">Close</button>
+    </div>
+    <div class="obj-tab-scroll">
+      <table class="obj-tab" id="objTabTable">
+        <thead>
+          <tr>
+            <th>Objective Number</th>
+            <th>Objective Description</th>
+            <th>Ka</th>
+            <th>Kb</th>
+            <th>P1</th>
+            <th>P2</th>
+            <th>P3</th>
+            <th>Required Level</th>
+            <th>Achievement</th>
+          </tr>
+        </thead>
+        <tbody id="objTabBody"></tbody>
+      </table>
+    </div>
+    <p id="objTabNote" class="obj-tab-note hidden"></p>
   </div>
 </div>
 

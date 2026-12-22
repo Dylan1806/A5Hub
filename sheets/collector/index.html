@@ -12,15 +12,39 @@
   <div>
     <div class="eyebrow">AFROTC Det 250 · A5</div>
     <h1>Objective Sheet Collector</h1>
-    <p class="sub">Gather the trainers' digital submissions (and any returned PDF sheets), check them, and download one Excel workbook laid out like the Master Sheet.</p>
+    <p class="sub">Pull trainers' digital submissions directly from Google Drive (plus any returned PDF sheets), check them, and download one Excel workbook laid out like the Master Sheet.</p>
   </div>
 </header>
 
 <main>
+  <section class="panel drive-pull-panel">
+    <div class="drive-pull-head">
+      <div>
+        <h2>Pull submissions from Google Drive</h2>
+        <p class="hint" style="margin:2px 0 0">Fetches the latest submitted sheets (and current week packet) from <b>S27 Objective Tracker Sheets</b> automatically — no manual downloads needed.</p>
+      </div>
+    </div>
+    <div class="drive-pull-controls">
+      <label class="inline-field">
+        <span>A5 Collector Code</span>
+        <input id="collectorCodeInput" type="password" placeholder="Enter once (saved in this browser)">
+      </label>
+      <label class="inline-field">
+        <span>Week</span>
+        <select id="weekFilterSelect">
+          <option value="">All weeks</option>
+        </select>
+      </label>
+      <button type="button" id="pullDriveBtn" class="btn primary">Pull submissions from Drive</button>
+      <button type="button" id="forgetCodeBtn" class="btn small">Forget code</button>
+    </div>
+    <div id="drivePullStatus" class="status">Enter your A5 Collector Code and click Pull to fetch submissions from Drive.</div>
+  </section>
+
   <section class="panel inputs">
     <div id="dropzone" class="dropzone" tabindex="0">
-      <strong>Drop submissions here</strong>
-      <span>trainer submission .json files · the week packet .json · returned PDF / PNG / JPG sheets · several at once</span>
+      <strong>Manual fallback: drop files here</strong>
+      <span>returned PDF / PNG / JPG sheets · backup submission .json files · week packet .json</span>
       <input id="fileInput" type="file" multiple accept=".json,application/json,.pdf,application/pdf,image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
     </div>
     <div class="master-box">
@@ -31,12 +55,12 @@
       <div id="masterStatus" class="status">No master workbook loaded.</div>
       <p class="hint">Read only in this browser. Nothing is uploaded or written back to SharePoint.</p>
       <div class="folder-box" style="margin-top:12px;border-top:1px solid #e3e7ee;padding-top:10px">
-        <div style="font-weight:600">Submissions folder (Google Drive: S27 Objective Tracker Sheets)</div>
+        <div style="font-weight:600">Local folder fallback</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
           <label class="btn small">Choose synced folder…<input id="folderInput" type="file" webkitdirectory multiple hidden></label>
         </div>
-        <div id="folderStatus" class="status">No folder chosen yet.</div>
-        <p class="hint">Download the week's submission files from the Drive folder (or sync it with Google Drive for desktop), then choose that folder here. Subfolders are included. If a trainer submitted more than once, only the newest submission is combined; older ones stay in the folder as backups. You can also drop individual .json files above.</p>
+        <div id="folderStatus" class="status">No local folder chosen.</div>
+        <p class="hint">Optional fallback if Drive pull is unavailable. Keeps only the newest submission per trainer; older resubmissions remain as backups.</p>
       </div>
     </div>
   </section>

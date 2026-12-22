@@ -346,7 +346,94 @@ function addFolderSubmissions(loaded, label) {
     (already ? `, ${already} already loaded` : "") + ".";
   applyMaster();
   render();
+  return { added, skippedOld, already };
 }
+
+
+// ---------- direct pull from Google Drive via Apps Script ----------
+const COLLECTOR_ENDPOINT = new URLSearchParams(location.search).get("endpoint") || "https://script.google.com/macros/s/AKfycbysA8KmTYwYmaL7Z62519mvGc7e7L-kvTsyMH7GCU34tLazSEQFoz_Z_s1MH0-ys0tN0g/exec";
+const ADMIN_CODE_KEY = "det250-a5-admin-code";
+
+function loadSavedCode() {
+  try { return localStorage.getItem(ADMIN_CODE_KEY) || ""; } catch (e) { return ""; }
+}
+function saveCode(code) {
+  try {
+    if (code) localStorage.setItem(ADMIN_CODE_KEY, code);
+    else localStorage.removeItem(ADMIN_CODE_KEY);
+  } catch (e) { /* private mode */ }
+}
+
+function setDriveStatus(text, kind) {
+  const el = $("drivePullStatus");
+  el.textContent = text;
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+async function pullFromDrive() {
+  const code = $("collectorCodeInput").value.trim();
+  if (!code) {
+    setDriveStatus("Enter your A5 Collector Code first.", "err");
+    return false;
+  }
+  const weekLabel = $("weekFilterSelect").value || "";
+  const btn = $("pullDriveBtn");
+  btn.disabled = true;
+  setDriveStatus("Pulling submissions from Google Drive…", "");
+  try {
+    const res = await fetch(COLLECTOR_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "listSubmissions",
+        adminCode: code,
+        weekLabel: weekLabel,
+      }),
+    });
+    if (!res.ok) throw new Error("Server answered " + res.status);
+    const data = await res.json();
+    if (!data || data.ok === false) {
+      throw new Error((data && data.error) || "Could not pull submissions from Drive.");
+    }
+    saveCode(code);
+
+    // Update week dropdown options
+    if (Array.isArray(data.weeks)) {
+      const sel = $("weekFilterSelect");
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">All weeks</option>' +
+        data.weeks.map((w) => `<option value="${esc(w)}">${esc(w)}</option>`).join("");
+      if (data.weeks.includes(prev)) sel.value = prev;
+    }
+
+    // Load current published packet automatically so Missing Trainers works without dropping the packet file
+    if (data.packet && data.packet.format === "det250-digital-week-packet") {
+      state.packets = state.packets.filter((p) => p.file !== "Current_Week_Packet.json (Drive)");
+      state.packets.push({ file: "Current_Week_Packet.json (Drive)", packet: data.packet });
+    }
+
+    const items = Array.isArray(data.submissions) ? data.submissions : [];
+    const loaded = items
+      .filter((x) => x && x.submission && x.submission.format === "det250-digital-submission")
+      .map((x) => ({ sub: x.submission, name: x.name || "Drive_submission.json" }));
+
+    const summary = addFolderSubmissions(loaded, "Google Drive");
+    setDriveStatus(
+      `✓ Pulled from Google Drive: ${loaded.length} submission file(s) found, ${summary.added} loaded` +
+      (summary.skippedOld ? `, ${summary.skippedOld} older resubmission(s) skipped` : "") +
+      (summary.already ? `, ${summary.already} already loaded` : "") +
+      (data.packet ? ` · current packet "${data.packet.weekLabel || "active"}" loaded` : "") + ".",
+      "ok"
+    );
+    return true;
+  } catch (err) {
+    setDriveStatus("Could not pull from Drive: " + (err.message || err), "err");
+    return false;
+  } finally {
+    btn.disabled = false;
+  }
+}
+window.collectorPullFromDrive = pullFromDrive;
 
 function init() {
   const dz = $("dropzone"), fi = $("fileInput");
@@ -370,6 +457,18 @@ function init() {
     for (const en of c.entries) en.cell.finalValue = sel.value;
     render();
   };
+  const savedCode = loadSavedCode();
+  if (savedCode) $("collectorCodeInput").value = savedCode;
+  $("pullDriveBtn").onclick = () => pullFromDrive();
+  $("weekFilterSelect").onchange = () => { if ($("collectorCodeInput").value.trim()) pullFromDrive(); };
+  $("forgetCodeBtn").onclick = () => {
+    saveCode("");
+    $("collectorCodeInput").value = "";
+    setDriveStatus("Saved collector code cleared from this browser.", "");
+  };
+  if (savedCode && new URLSearchParams(location.search).get("autopull") !== "0") {
+    pullFromDrive();
+  }
   window.collectorReady = true;
 }
 init();

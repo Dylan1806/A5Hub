@@ -1,22 +1,52 @@
-// iPad trainer page: pick your name -> load the sheet the A5 built for you in the
-// Objective Tracker (from the week packet) -> tap proficiencies -> submit.
+// iPad trainer page: auto-loads the published week packet -> pick your name ->
+// tap proficiencies (limited to each class's target level + A/NCG, with PDF-style descriptions) -> submit.
 (function () {
   "use strict";
-  const LEVELS = ["Ka", "Kb", "P1", "P2", "P3", "A", "NCG"];
+  const PROF_LEVELS = ["Ka", "Kb", "P1", "P2", "P3"];
+  const LEVEL_RANK = { Ka: 1, Kb: 2, P1: 3, P2: 4, P3: 5 };
+  const LEVEL_SHORT = {
+    Ka: "Remember",
+    Kb: "Understand",
+    P1: "Partially Proficient",
+    P2: "Competent",
+    P3: "Highly Proficient",
+  };
+  const LEVEL_GENERAL = {
+    Ka: "Remember — recall facts, terms, or basic concepts.",
+    Kb: "Understand — explain ideas, concepts, or procedures.",
+    P1: "Partially Proficient — do or participate with few mistakes.",
+    P2: "Competent — perform, command, or direct with no mistakes.",
+    P3: "Highly Proficient — coach, mentor, supervise, or instruct others.",
+  };
+
   const PACKET_KEY = "det250-digital-packet";
   const DRAFT_PREFIX = "det250-digital-draft:";
   const DONE_PREFIX = "det250-digital-done:";
+  const OUTBOX_KEY = "det250-digital-outbox";
+  const DEFAULT_ENDPOINT = "https://script.google.com/macros/s/AKfycbysA8KmTYwYmaL7Z62519mvGc7e7L-kvTsyMH7GCU34tLazSEQFoz_Z_s1MH0-ys0tN0g/exec";
+  const SUBMIT_ENDPOINT = new URLSearchParams(location.search).get("endpoint") || DEFAULT_ENDPOINT;
+
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-  const state = { packet: null, sheet: null, marks: {}, picker: null, lastSubmission: null };
+  const state = { packet: null, packetSource: "", sheet: null, marks: {}, picker: null, lastSubmission: null };
   window.trainerState = state;
 
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
 
+  function normalizeLevel(v) {
+    if (v == null) return "";
+    const c = String(v).replace(/\s+/g, "").toUpperCase();
+    if (c === "KA") return "Ka";
+    if (c === "KB") return "Kb";
+    if (c === "P1") return "P1";
+    if (c === "P2") return "P2";
+    if (c === "P3") return "P3";
+    return "";
+  }
+
   function packetId(p) {
-    // Stable id from content so drafts/submissions belong to one packet.
     const s = JSON.stringify([p.weekLabel, p.createdAt, p.sheets.map((x) => [x.trainer, x.title, x.cadets.length, x.objectives.map((o) => o.id)])]);
     let h = 5381;
     for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -28,18 +58,31 @@
     document.querySelector(".submit-bar").style.display = view === "sheetView" ? "" : "none";
   }
 
+  function setBanner(text, isWarn) {
+    const b = $("packetBanner");
+    if (!text) { b.classList.add("hidden"); b.textContent = ""; return; }
+    b.textContent = text;
+    b.classList.toggle("warn", Boolean(isWarn));
+    b.classList.remove("hidden");
+  }
+
   function validatePacket(p) {
-    if (!p || p.format !== "det250-digital-week-packet" || !Array.isArray(p.sheets)) throw new Error("That file is not a digital week packet exported from the Objective Tracker.");
+    if (!p || p.format !== "det250-digital-week-packet" || !Array.isArray(p.sheets)) {
+      throw new Error("That file is not a digital week packet exported from the Objective Tracker.");
+    }
     if (!p.sheets.length) throw new Error("The packet has no sheets.");
   }
 
-  function setPacket(p) {
+  function setPacket(p, sourceLabel, isWarn) {
     validatePacket(p);
     p.packetId = packetId(p);
     state.packet = p;
+    state.packetSource = sourceLabel || "";
     lsSet(PACKET_KEY, p);
     $("weekLabel").textContent = p.weekLabel || "";
     $("changePacketBtn").style.display = "";
+    $("refreshPacketBtn").style.display = "";
+    setBanner(sourceLabel || "", isWarn);
     renderTrainers();
     show("pickView");
   }
@@ -57,6 +100,48 @@
       if (marks[ci + ":" + oi]) filled++;
     }));
     return { open, filled };
+  }
+
+  // Determine the single required proficiency level for a cadet on an objective.
+  // Order: 1) cell.requiredLevel from packet v2, 2) obj.required[className] (handling combined classes
+  // like BCL/BC by taking the higher required level), 3) sheet.examples fallback, 4) "" (unknown -> fallback).
+  function resolveRequiredLevel(sheet, cadet, obj, cell, oi) {
+    const direct = normalizeLevel(cell && cell.requiredLevel);
+    if (direct) return direct;
+
+    const cls = String((cadet && cadet.className) || "").trim();
+    if (cls && obj && obj.required) {
+      const parts = cls.includes("/") ? cls.split("/").map((p) => p.trim()).filter(Boolean) : [cls];
+      let best = "";
+      for (const p of parts) {
+        const lvl = normalizeLevel(obj.required[p]);
+        if (lvl && (!best || (LEVEL_RANK[lvl] || 0) > (LEVEL_RANK[best] || 0))) best = lvl;
+      }
+      if (best) return best;
+    }
+
+    if (cls && Array.isArray(sheet.examples)) {
+      const parts = cls.includes("/") ? cls.split("/").map((p) => p.trim()).filter(Boolean) : [cls];
+      let best = "";
+      for (const p of parts) {
+        const ex = sheet.examples.find((e) => e.className === p);
+        const lvl = normalizeLevel(ex && ex.targets && ex.targets[oi]);
+        if (lvl && (!best || (LEVEL_RANK[lvl] || 0) > (LEVEL_RANK[best] || 0))) best = lvl;
+      }
+      if (best) return best;
+    }
+
+    return "";
+  }
+
+  function levelDescription(obj, lvl) {
+    const text = obj && obj.levels && obj.levels[lvl] ? String(obj.levels[lvl]).trim() : "";
+    if (text) return { text, fromWorkbook: true };
+    if (obj && obj.isKnowledge && (lvl === "Ka" || lvl === "Kb")) {
+      const extra = obj.achievement ? ` (Achievement: ${obj.achievement})` : "";
+      return { text: LEVEL_GENERAL[lvl] + extra, fromWorkbook: false };
+    }
+    return { text: LEVEL_GENERAL[lvl] || "", fromWorkbook: false };
   }
 
   function renderTrainers() {
@@ -88,7 +173,7 @@
 
   function renderGrid() {
     const s = state.sheet;
-    const head1 = `<tr class="ids"><th class="cls">Class</th><th class="name">Cadet</th>${s.objectives.map((o) => `<th>${esc(o.id)}<div class="lbl">${esc(o.label)}</div></th>`).join("")}</tr>`;
+    const head1 = `<tr class="ids"><th class="cls">Class</th><th class="name">Cadet</th>${s.objectives.map((o, oi) => `<th class="obj-col"><button type="button" class="obj-head-btn" data-obj-info="${oi}" title="Tap to see proficiency meanings for ${esc(o.id)}"><span class="obj-head-id">${esc(o.id)} <span class="obj-head-info" aria-hidden="true">ⓘ</span></span><div class="lbl">${esc(o.label)}</div></button></th>`).join("")}</tr>`;
     const examples = (s.examples || []).map((ex) => `<tr class="example"><td class="cls">${esc(ex.className)}</td><td class="name">[Example]</td>${ex.targets.map((t) => `<td class="${t === "--" ? "gray" : ""}">${esc(t)}</td>`).join("")}</tr>`).join("");
     let prevCls = null;
     const rows = s.cadets.map((c, ci) => {
@@ -118,12 +203,87 @@
   function openPicker(ci, oi) {
     state.picker = { ci, oi };
     const s = state.sheet;
-    $("pickerLabel").textContent = `${s.cadets[ci].name} (${s.cadets[ci].className}) · ${s.objectives[oi].id} ${s.objectives[oi].label}`;
+    const cadet = s.cadets[ci];
+    const obj = s.objectives[oi];
+    const cell = cadet.cells[oi];
     const cur = state.marks[ci + ":" + oi] || "";
-    document.querySelectorAll(".picker-buttons button").forEach((b) => b.classList.toggle("current", b.dataset.level === cur));
+    const req = resolveRequiredLevel(s, cadet, obj, cell, oi);
+
+    $("pickerLabel").textContent = `${cadet.name} (${cadet.className || "Unclassed"}) · ${obj.id} ${obj.label}`;
+
+    const subEl = $("pickerSub");
+    const critEl = $("pickerCriteria");
+    const profBox = $("pickerProfButtons");
+
+    if (req) {
+      const priorText = cell.status === "partial" && cell.prior ? `Currently ${cell.prior} · ` : "";
+      subEl.textContent = `${priorText}Target proficiency for ${cadet.className || "this cadet"}: ${req} (${LEVEL_SHORT[req] || req})`;
+      subEl.className = "picker-sub";
+      subEl.classList.remove("hidden");
+
+      const info = levelDescription(obj, req);
+      critEl.innerHTML = `<div class="crit-title">What ${esc(req)} means for ${esc(obj.id)}:</div><div>${esc(info.text)}</div>`;
+      critEl.classList.remove("hidden");
+
+      profBox.className = "picker-buttons single";
+      profBox.innerHTML = `<button type="button" data-level="${esc(req)}" class="${cur === req ? "current" : ""}">${esc(req)}<small>${esc(LEVEL_SHORT[req] || "")}</small></button>`;
+    } else {
+      subEl.textContent = "Required proficiency for this class isn't in the packet — showing all levels.";
+      subEl.className = "picker-sub warn";
+      subEl.classList.remove("hidden");
+
+      // Show available objective descriptions if any exist
+      const hasAny = obj.levels && PROF_LEVELS.some((l) => obj.levels[l]);
+      if (hasAny) {
+        const lines = PROF_LEVELS.filter((l) => obj.levels[l]).map((l) => `<div><b>${l}:</b> ${esc(obj.levels[l])}</div>`).join("");
+        critEl.innerHTML = `<div class="crit-title">Proficiency descriptions for ${esc(obj.id)}:</div>${lines}`;
+        critEl.classList.remove("hidden");
+      } else {
+        critEl.classList.add("hidden");
+      }
+
+      profBox.className = "picker-buttons";
+      profBox.innerHTML = PROF_LEVELS.map((l) => `<button type="button" data-level="${l}" class="${cur === l ? "current" : ""}">${l}<small>${esc(LEVEL_SHORT[l])}</small></button>`).join("");
+    }
+
+    document.querySelectorAll("#picker .picker-buttons.other button[data-level]").forEach((b) => {
+      b.classList.toggle("current", b.dataset.level === cur);
+    });
     $("picker").classList.remove("hidden");
   }
+
   function closePicker() { $("picker").classList.add("hidden"); state.picker = null; }
+
+  // Objective header detail: the objective's row from the workbook tab "Objective Proficiencies",
+  // shown exactly as written (same column headers, empty cells left blank, no paraphrases).
+  const TAB_FIELDS = ["number", "description", "ka", "kb", "p1", "p2", "p3", "requiredLevel", "achievement"];
+  function exactText(v) { return typeof v === "string" ? v : (v == null ? "" : String(v)); }
+
+  function tabRowHtml(row) {
+    return "<tr>" + TAB_FIELDS.map((f) => '<td data-field="' + f + '" class="tab-' + f + '">' + esc(exactText(row[f])) + "</td>").join("") + "</tr>";
+  }
+
+  function openObjectiveModal(oi) {
+    const s = state.sheet;
+    if (!s || !s.objectives[oi]) return;
+    const o = s.objectives[oi];
+    const note = $("objTabNote");
+    if (o.proficiencyTab && typeof o.proficiencyTab === "object") {
+      $("objTabBody").innerHTML = tabRowHtml(o.proficiencyTab);
+      note.textContent = "";
+      note.classList.add("hidden");
+    } else {
+      // Older packet without the verbatim tab row: show only workbook text the packet does carry,
+      // never the short label or general scale wording, and say the packet needs re-publishing.
+      const levels = o.levels || {};
+      $("objTabBody").innerHTML = tabRowHtml({ number: o.id, description: o.description, ka: levels.Ka, kb: levels.Kb, p1: levels.P1, p2: levels.P2, p3: levels.P3, requiredLevel: "", achievement: o.achievement });
+      note.textContent = "This week packet was made before the exact Objective Proficiencies text was included. Ask the A5 to publish the packet again from the Objective Tracker.";
+      note.classList.remove("hidden");
+    }
+    $("objModal").classList.remove("hidden");
+  }
+
+  function closeObjectiveModal() { $("objModal").classList.add("hidden"); }
 
   function setMark(level) {
     if (!state.picker) return;
@@ -179,19 +339,12 @@
     return `Submission_${safe(sub.weekLabel) || "week"}_${safe(sub.trainer)}.json`;
   }
 
-  // Where Submit delivers the file automatically: the Apps Script web app that saves each submission
-  // into the Google Drive folder "S27 Objective Tracker Sheets". Override with ?endpoint=<url> (for testing).
-  const SUBMIT_ENDPOINT = new URLSearchParams(location.search).get("endpoint") || "https://script.google.com/macros/s/AKfycbysA8KmTYwYmaL7Z62519mvGc7e7L-kvTsyMH7GCU34tLazSEQFoz_Z_s1MH0-ys0tN0g/exec";
-  const OUTBOX_KEY = "det250-digital-outbox";
-
   function outbox() { return lsGet(OUTBOX_KEY) || []; }
   function setOutbox(list) { lsSet(OUTBOX_KEY, list); }
 
   async function deliver(item) {
     const res = await fetch(SUBMIT_ENDPOINT, {
       method: "POST",
-      // text/plain keeps this a "simple" cross-origin request (no CORS preflight), which an
-      // Apps Script web app needs because it cannot answer OPTIONS preflight requests.
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(item.submission),
     });
@@ -201,7 +354,6 @@
     return receipt;
   }
 
-  // Try to send every queued submission; keep the ones that fail for the next try.
   async function flushOutbox() {
     const pending = outbox();
     const left = [];
@@ -241,7 +393,7 @@
       setOutbox(list);
       setDoneState("queued", `Not sent yet (${e.message || e}). It is saved on this iPad and will be retried automatically. If it still fails, use Share / Save as a backup.`);
     }
-    $("doneHint").textContent = "The A5 collector pulls every submitted file from the Google Drive folder S27 Objective Tracker Sheets and builds one combined Excel.";
+    $("doneHint").textContent = "The A5 collector pulls every submitted file from Google Drive and builds one combined Excel.";
   }
 
   async function shareOrSave() {
@@ -262,34 +414,98 @@
 
   async function loadPacketFile(file) {
     try {
-      setPacket(JSON.parse(await file.text()));
+      setPacket(JSON.parse(await file.text()), "Loaded manually from local file (" + file.name + ").", false);
       $("loadMsg").textContent = "";
     } catch (e) {
       $("loadMsg").textContent = e.message || "Could not read that file.";
     }
   }
 
-  // URL option: trainer.html?packet=<url> lets a hosted packet load automatically.
+  // URL option: ?packet=<url> lets a hosted packet load directly.
   async function loadFromQuery() {
     const url = new URLSearchParams(location.search).get("packet");
     if (!url) return false;
-    try { const res = await fetch(url); setPacket(await res.json()); return true; } catch (e) { $("loadMsg").textContent = "Could not load packet from " + url; return false; }
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      setPacket(await res.json(), "Loaded from packet URL.", false);
+      return true;
+    } catch (e) {
+      $("loadMsg").textContent = "Could not load packet from " + url;
+      return false;
+    }
+  }
+
+  // Automatically fetch the published week packet from the Apps Script endpoint.
+  async function loadPublishedPacket(isManualRefresh) {
+    if (!isManualRefresh) {
+      $("loadTitle").textContent = "Loading this week's sheets…";
+      $("loadSub").textContent = "Checking for the week packet published by the A5.";
+      $("loadMsg").textContent = "";
+      show("loadView");
+    } else {
+      $("refreshPacketBtn").disabled = true;
+      $("refreshPacketBtn").textContent = "Refreshing…";
+    }
+    try {
+      const sep = SUBMIT_ENDPOINT.includes("?") ? "&" : "?";
+      const res = await fetch(SUBMIT_ENDPOINT + sep + "action=packet&t=" + Date.now());
+      if (!res.ok) throw new Error("Server answered " + res.status);
+      const data = await res.json();
+      if (!data || data.ok === false || !data.packet) {
+        throw new Error((data && (data.message || data.error)) || "No published packet found.");
+      }
+      const when = data.updatedAt ? new Date(data.updatedAt).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+      setPacket(data.packet, `Loaded published packet${when ? " (updated " + when + ")" : ""} automatically.`, false);
+      return true;
+    } catch (e) {
+      const saved = lsGet(PACKET_KEY);
+      if (saved) {
+        try {
+          setPacket(saved, `Could not reach published packet (${e.message || e}). Showing cached packet from this device.`, true);
+          return true;
+        } catch (err) { /* ignore invalid cache */ }
+      }
+      $("loadTitle").textContent = "Published packet unavailable";
+      $("loadSub").textContent = "Ask the A5 to publish this week's packet from the Objective Tracker, or load a backup packet (.json) file below.";
+      $("loadMsg").textContent = e.message || "Could not load published packet.";
+      $("changePacketBtn").style.display = "none";
+      show("loadView");
+      return false;
+    } finally {
+      $("refreshPacketBtn").disabled = false;
+      $("refreshPacketBtn").textContent = "Refresh packet";
+    }
   }
 
   function init() {
     $("packetInput").onchange = (e) => { if (e.target.files[0]) loadPacketFile(e.target.files[0]); e.target.value = ""; };
-    $("changePacketBtn").onclick = () => { show("loadView"); };
+    $("changePacketBtn").onclick = () => {
+      $("loadTitle").textContent = "Load a packet file (fallback)";
+      $("loadSub").textContent = "Use this only if the published packet cannot be reached.";
+      $("loadMsg").textContent = "";
+      show("loadView");
+    };
+    $("refreshPacketBtn").onclick = () => loadPublishedPacket(true);
+    $("retryPacketBtn").onclick = () => loadPublishedPacket(false);
     $("trainerGrid").onclick = (e) => { const b = e.target.closest("[data-sheet]"); if (b) openSheet(+b.dataset.sheet); };
     $("grid").onclick = (e) => {
+      const ob = e.target.closest("[data-obj-info]");
+      if (ob) { openObjectiveModal(+ob.dataset.objInfo); return; }
       const rb = e.target.closest("[data-row-absent]");
       if (rb) { toggleRowAbsent(+rb.dataset.rowAbsent); return; }
-      const b = e.target.closest("button.box[data-ci]"); if (b) openPicker(+b.dataset.ci, +b.dataset.oi);
+      const b = e.target.closest("button.box[data-ci]");
+      if (b) openPicker(+b.dataset.ci, +b.dataset.oi);
     };
     $("picker").onclick = (e) => {
       const b = e.target.closest("[data-level]");
       if (b) { setMark(b.dataset.level); return; }
       if (e.target.closest("#rowAbsentBtn") && state.picker) { const ci = state.picker.ci; closePicker(); toggleRowAbsent(ci, true); return; }
+      if (e.target.id === "pickerObjInfoBtn" && state.picker) { const oi = state.picker.oi; closePicker(); openObjectiveModal(oi); return; }
       if (e.target.id === "pickerClose" || e.target.id === "picker") closePicker();
+    };
+    $("objModal").onclick = (e) => {
+      if (e.target.id === "objModalClose" || e.target.id === "objModal") closeObjectiveModal();
     };
     $("backBtn").onclick = () => { renderTrainers(); show("pickView"); };
     $("nextTrainerBtn").onclick = () => { renderTrainers(); show("pickView"); };
@@ -309,10 +525,7 @@
 
     loadFromQuery().then((ok) => {
       if (ok) return;
-      const saved = lsGet(PACKET_KEY);
-      if (saved) { try { setPacket(saved); return; } catch (e) { /* ignore */ } }
-      $("changePacketBtn").style.display = "none";
-      show("loadView");
+      loadPublishedPacket(false);
     });
   }
   init();
