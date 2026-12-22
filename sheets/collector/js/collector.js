@@ -371,11 +371,6 @@ function setDriveStatus(text, kind) {
 }
 
 async function pullFromDrive() {
-  const code = $("collectorCodeInput").value.trim();
-  if (!code) {
-    setDriveStatus("Enter your A5 Collector Code first.", "err");
-    return false;
-  }
   const weekLabel = $("weekFilterSelect").value || "";
   const btn = $("pullDriveBtn");
   btn.disabled = true;
@@ -386,7 +381,6 @@ async function pullFromDrive() {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         action: "listSubmissions",
-        adminCode: code,
         weekLabel: weekLabel,
       }),
     });
@@ -395,7 +389,6 @@ async function pullFromDrive() {
     if (!data || data.ok === false) {
       throw new Error((data && data.error) || "Could not pull submissions from Drive.");
     }
-    saveCode(code);
 
     // Update week dropdown options
     if (Array.isArray(data.weeks)) {
@@ -457,18 +450,8 @@ function init() {
     for (const en of c.entries) en.cell.finalValue = sel.value;
     render();
   };
-  const savedCode = loadSavedCode();
-  if (savedCode) $("collectorCodeInput").value = savedCode;
   $("pullDriveBtn").onclick = () => pullFromDrive();
-  $("weekFilterSelect").onchange = () => { if ($("collectorCodeInput").value.trim()) pullFromDrive(); };
-  $("forgetCodeBtn").onclick = () => {
-    saveCode("");
-    $("collectorCodeInput").value = "";
-    setDriveStatus("Saved collector code cleared from this browser.", "");
-  };
-  if (savedCode && new URLSearchParams(location.search).get("autopull") !== "0") {
-    pullFromDrive();
-  }
+  $("weekFilterSelect").onchange = () => pullFromDrive();
   window.collectorReady = true;
 }
 init();
