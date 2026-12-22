@@ -254,46 +254,32 @@
 
   function closePicker() { $("picker").classList.add("hidden"); state.picker = null; }
 
+  // Objective header detail: the objective's row from the workbook tab "Objective Proficiencies",
+  // shown exactly as written (same column headers, empty cells left blank, no paraphrases).
+  const TAB_FIELDS = ["number", "description", "ka", "kb", "p1", "p2", "p3", "requiredLevel", "achievement"];
+  function exactText(v) { return typeof v === "string" ? v : (v == null ? "" : String(v)); }
+
+  function tabRowHtml(row) {
+    return "<tr>" + TAB_FIELDS.map((f) => '<td data-field="' + f + '" class="tab-' + f + '">' + esc(exactText(row[f])) + "</td>").join("") + "</tr>";
+  }
+
   function openObjectiveModal(oi) {
     const s = state.sheet;
     if (!s || !s.objectives[oi]) return;
     const o = s.objectives[oi];
-    $("objModalId").textContent = `Objective ${o.id}${o.isKnowledge ? " · Knowledge" : o.isRollup ? " · Roll-up (Σ)" : ""}`;
-    $("objModalTitle").textContent = o.label || o.id;
-    $("objModalDesc").textContent = o.description || o.label || "";
-
-    // Required levels by class
-    const reqClasses = ["BC", "BCL", "ICL", "SCL"];
-    const reqHtml = reqClasses.map((cls) => {
-      let lvl = normalizeLevel(o.required && o.required[cls]);
-      if (!lvl && Array.isArray(s.examples)) {
-        const ex = s.examples.find((e) => e.className === cls);
-        lvl = normalizeLevel(ex && ex.targets && ex.targets[oi]);
-      }
-      return `<span class="req-pill ${lvl ? "" : "na"}">${cls}: ${lvl || "--"}</span>`;
-    }).join("");
-    $("objModalRequired").innerHTML = reqHtml;
-
-    // Determine which levels to display (always show Ka, Kb, P1, P2, P3 matching Objective Proficiencies)
-    const levels = o.levels || {};
-    const anySpecific = PROF_LEVELS.some((l) => levels[l]);
-    const rowsHtml = PROF_LEVELS.map((l) => {
-      const specific = levels[l] ? String(levels[l]).trim() : "";
-      const isTargeted = reqClasses.some((cls) => normalizeLevel(o.required && o.required[cls]) === l);
-      let textHtml;
-      if (specific) {
-        textHtml = `<div class="lvl-text">${esc(specific)}</div>`;
-      } else if (o.isKnowledge && (l === "Ka" || l === "Kb")) {
-        const extra = o.achievement ? ` (${o.achievement})` : "";
-        textHtml = `<div class="lvl-text">${esc(LEVEL_GENERAL[l] + extra)}</div>`;
-      } else if (!anySpecific) {
-        textHtml = `<div class="lvl-text muted">${esc(LEVEL_GENERAL[l])}</div>`;
-      } else {
-        textHtml = `<div class="lvl-text muted">--</div>`;
-      }
-      return `<div class="lvl-row ${isTargeted ? "active" : ""}"><div class="lvl-badge">${l}<small>${esc(LEVEL_SHORT[l])}</small></div>${textHtml}</div>`;
-    }).join("");
-    $("objModalLevels").innerHTML = rowsHtml;
+    const note = $("objTabNote");
+    if (o.proficiencyTab && typeof o.proficiencyTab === "object") {
+      $("objTabBody").innerHTML = tabRowHtml(o.proficiencyTab);
+      note.textContent = "";
+      note.classList.add("hidden");
+    } else {
+      // Older packet without the verbatim tab row: show only workbook text the packet does carry,
+      // never the short label or general scale wording, and say the packet needs re-publishing.
+      const levels = o.levels || {};
+      $("objTabBody").innerHTML = tabRowHtml({ number: o.id, description: o.description, ka: levels.Ka, kb: levels.Kb, p1: levels.P1, p2: levels.P2, p3: levels.P3, requiredLevel: "", achievement: o.achievement });
+      note.textContent = "This week packet was made before the exact Objective Proficiencies text was included. Ask the A5 to publish the packet again from the Objective Tracker.";
+      note.classList.remove("hidden");
+    }
     $("objModal").classList.remove("hidden");
   }
 

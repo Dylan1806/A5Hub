@@ -114,3 +114,15 @@ table.grid td.name { display: flex; align-items: center; justify-content: space-
 /* Back link to the A5 Hub */
 .hub-back { color: #fff; text-decoration: none; font-weight: 600; white-space: nowrap; padding: 6px 10px; border: 1px solid rgba(255,255,255,.45); border-radius: 8px; }
 .hub-back:hover, .hub-back:focus-visible { background: rgba(255,255,255,.15); }
+
+/* Objective header detail = exact "Objective Proficiencies" tab row */
+.obj-tab-card { width: min(1180px, 97vw); }
+.obj-tab-scroll { overflow: auto; max-height: 76vh; border: 1px solid #cfd8e3; border-radius: 8px; }
+table.obj-tab { border-collapse: collapse; width: 100%; min-width: 980px; font-size: 14px; background: #fff; }
+table.obj-tab th, table.obj-tab td { border: 1px solid #b7c1cf; padding: 8px 9px; text-align: left; vertical-align: top; white-space: pre-wrap; }
+table.obj-tab th { background: #e8edf4; color: var(--navy); font-weight: 700; position: sticky; top: 0; }
+table.obj-tab td.tab-number { font-weight: 700; white-space: nowrap; }
+table.obj-tab td.tab-description { min-width: 170px; }
+table.obj-tab td.tab-p1, table.obj-tab td.tab-p2, table.obj-tab td.tab-p3 { min-width: 150px; }
+table.obj-tab td.tab-requiredLevel, table.obj-tab td.tab-achievement { min-width: 120px; }
+.obj-tab-note { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff8e1; color: #6b5416; font-size: 14px; }

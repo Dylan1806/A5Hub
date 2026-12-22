@@ -105,21 +105,31 @@
 </div>
 
 <!-- objective proficiency detail modal -->
-<div id="objModal" class="picker hidden" role="dialog" aria-modal="true" aria-label="Objective proficiency meanings">
-  <div class="picker-card obj-modal-card">
+<div id="objModal" class="picker hidden" role="dialog" aria-modal="true" aria-label="Objective proficiency details">
+  <div class="picker-card obj-modal-card obj-tab-card">
     <div class="obj-modal-head">
-      <div>
-        <div id="objModalId" class="obj-modal-id"></div>
-        <h3 id="objModalTitle" class="obj-modal-title"></h3>
-      </div>
+      <div class="obj-modal-id">Objective Proficiencies</div>
       <button type="button" class="btn" id="objModalClose">Close</button>
     </div>
-    <p id="objModalDesc" class="obj-modal-desc"></p>
-    <div id="objModalRequired" class="obj-modal-req"></div>
-    <div id="objModalLevels" class="obj-modal-levels"></div>
-    <div class="obj-modal-scale">
-      <strong>Proficiency scale:</strong> Ka: Remember · Kb: Understand · P1: Partially Proficient (do/participate) · P2: Competent (command, direct) · P3: Highly Proficient (coach/mentor, supervise, instruct)
+    <div class="obj-tab-scroll">
+      <table class="obj-tab" id="objTabTable">
+        <thead>
+          <tr>
+            <th>Objective Number</th>
+            <th>Objective Description</th>
+            <th>Ka</th>
+            <th>Kb</th>
+            <th>P1</th>
+            <th>P2</th>
+            <th>P3</th>
+            <th>Required Level</th>
+            <th>Achievement</th>
+          </tr>
+        </thead>
+        <tbody id="objTabBody"></tbody>
+      </table>
     </div>
+    <p id="objTabNote" class="obj-tab-note hidden"></p>
   </div>
 </div>
 
