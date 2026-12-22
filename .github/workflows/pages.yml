@@ -39,7 +39,7 @@ jobs:
       - name: Assemble static site
         run: |
           mkdir -p _site
-          cp -r index.html .nojekyll css js assets opord _site/
+          cp -r index.html .nojekyll css js assets opord sheets _site/
           rm -rf _site/opord/tests _site/opord/tools _site/opord/package.json _site/opord/.gitignore
       - uses: actions/upload-pages-artifact@v3
         with:

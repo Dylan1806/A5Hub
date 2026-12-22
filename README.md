@@ -6,6 +6,8 @@ Command-center landing page for **AFROTC Detachment 250 · A5 Plans & Operations
 | --- | --- |
 | `/` | The A5 Hub landing page (`index.html`, `css/hub.css`, `js/hub.js`) |
 | `/opord/` | **SPMT OPORD Generator** - builds the weekly Det 250 SPMT OPORD `.docx` in the browser (Ames weather, DAFI 90-802 risk presets, weekly hours checks). See [opord/README.md](opord/README.md) |
+| `/sheets/` | **Digital Objective Sheet** - iPad page where trainers load the week's digital packet exported from the Objective Tracker, pick their name, mark proficiencies (Ka/Kb/P1/P2/P3, A, NCG) and submit. Submit sends the submission to the A5 Google Drive submissions folder through a Google Apps Script web app. |
+| `/sheets/collector/` | **Objective Sheet Collector** - combines trainer submission `.json` files (downloaded from the Drive folder) and returned PDF/image sheets into one Excel workbook laid out like the Master Sheet. Runs in the browser. |
 | Objective Tracker | Linked from the hub: <https://dylan1806.github.io/ObjectiveTracker/> (separate repo, has a `← A5 Hub` link back here) |
 | Quick links | The S27 Objective Tracker workbook on SharePoint, and an **S27 LLAB Schedule** slot. The schedule link is pasted in by the user and kept in this browser's `localStorage` (`a5hub.llabScheduleUrl`); it is never committed or uploaded. |
 
