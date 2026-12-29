@@ -4,32 +4,110 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const hub = require('../js/hub.js');
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
-test('validateUrl accepts only http(s) links', () => {
-  assert.strictEqual(hub.validateUrl('https://example.com/a?b=1'), 'https://example.com/a?b=1');
-  assert.strictEqual(hub.validateUrl('  http://example.com  '), 'http://example.com/');
-  for (const bad of ['', null, undefined, 'example.com', 'ftp://example.com', 'javascript:alert(1)', 'https://', 'mailto:a@b.c']) {
-    assert.strictEqual(hub.validateUrl(bad), null, String(bad));
+test('safeUrl accepts http(s) and safe relative links only', () => {
+  assert.strictEqual(hub.safeUrl('https://example.com/a?b=1'), 'https://example.com/a?b=1');
+  assert.strictEqual(hub.safeUrl('  http://example.com  '), 'http://example.com');
+  assert.strictEqual(hub.safeUrl('./sheets/'), './sheets/');
+  for (const bad of ['', null, undefined, 'example.com', 'ftp://example.com', 'javascript:alert(1)', 'https://', 'mailto:a@b.c', '//example.com']) {
+    assert.strictEqual(hub.safeUrl(bad), null, String(bad));
   }
 });
 
-test('readStored ignores missing or tampered storage values', () => {
-  assert.strictEqual(hub.KEY, 'a5hub.llabScheduleUrl');
-  assert.strictEqual(hub.readStored({ getItem: () => null }), null);
-  assert.strictEqual(hub.readStored({ getItem: () => 'javascript:alert(1)' }), null);
-  assert.strictEqual(hub.readStored({ getItem: () => 'https://example.com/x' }), 'https://example.com/x');
-  assert.strictEqual(hub.readStored({ getItem: () => { throw new Error('blocked'); } }), null);
+test('homepage primary resources are in the requested order', () => {
+  const p = hub.links.primary;
+  assert.deepStrictEqual(Object.values(p).map(x => x.title), [
+    'LLAB Schedule', 'Weekly CONOPS', 'S27 Objective Guide', 'POCIC Information'
+  ]);
+  assert.strictEqual(p.llabSchedule.url, 'https://iowastate.sharepoint.com/:x:/s/Detachment250-POCChat/cQo14IU1d7QjQ7H6eQuLs4IWEgUDKcn7SaZmfrKU8HZC49wZjg');
+  assert.strictEqual(p.weeklyConops.url, './weekly-conops/');
+  assert.strictEqual(p.objectiveGuide.url, 'https://iowastate.sharepoint.com/:b:/r/sites/Detachment250-POCChat/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FDetachment250%2DPOCChat%2FShared%20Documents%2FPOC%20Chat%20%28Active%29%2FA5%20Directorate%2FV1%2E0%5FS27Objective%20Guide%2Epdf&parent=%2Fsites%2FDetachment250%2DPOCChat%2FShared%20Documents%2FPOC%20Chat%20%28Active%29%2FA5%20Directorate&p=true&share=cQqmOp%2Drjw14TKP0gBudLvT3EgUDAR2%5FKhruRX4JkiRqkv8BaQ');
+  assert.strictEqual(p.pocicInformation.url, '');
+  assert.ok(html.includes(p.objectiveGuide.url.replace(/&/g, '&amp;')));
+  assert.ok(html.includes('POCIC Information'));
 });
 
-test('formatClock uses America/Chicago', () => {
-  assert.match(hub.formatClock(new Date('2027-01-15T18:30:00Z')).time, /^12:30:00 CST$/);
-  assert.match(hub.formatClock(new Date('2027-07-15T18:30:00Z')).time, /^13:30:00 CDT$/);
+test('trainer and director links preserve existing destinations', () => {
+  assert.strictEqual(hub.links.trainer.url, './sheets/');
+  assert.deepStrictEqual(Object.values(hub.links.director).map(x => x.url), [
+    './opord/',
+    'https://dylan1806.github.io/ObjectiveTracker/',
+    './sheets/collector/',
+    'https://iowastate.sharepoint.com/:x:/s/Detachment250-POCChat/cQrOxRQAlJHWQpQmiXSDfhs8EgUDfXAzHrX1E12SM2xGzrJs2Q'
+  ]);
+  const all = [...Object.values(hub.links.primary), hub.links.trainer, ...Object.values(hub.links.director)];
+  for (const item of all) {
+    if (!item.url) continue;
+    assert.ok(hub.safeUrl(item.url), item.title);
+    if (item.url.startsWith('./')) assert.ok(fs.existsSync(path.join(root, item.url, 'index.html')), item.url);
+  }
 });
 
-test('hub page links and exact required hrefs', () => {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.ok(html.includes('href="./opord/"'));
-  assert.ok(html.includes('href="https://dylan1806.github.io/ObjectiveTracker/"'));
-  assert.ok(html.includes('https://iowastate.sharepoint.com/:x:/s/Detachment250-POCChat/cQrOxRQAlJHWQpQmiXSDfhs8EgUDfXAzHrX1E12SM2xGzrJs2Q" target="_blank" rel="noopener noreferrer"'));
-  assert.ok(fs.existsSync(path.join(__dirname, '..', 'opord', 'index.html')));
+test('homepage sections follow the requested order and director folder starts closed', () => {
+  const primary = html.indexOf('id="primary-links"');
+  const trainer = html.indexOf('id="trainer-section"');
+  const director = html.indexOf('id="director"');
+  assert.ok(primary >= 0 && trainer > primary && director > trainer);
+  assert.ok(html.includes('<details class="director" id="director">'));
+  assert.ok(html.indexOf('id="director-links"') < html.indexOf('</details>'));
+});
+
+const conops = require('../js/conops.js');
+
+const schedule = JSON.parse(fs.readFileSync(path.join(root, 'data', 'conops.json'), 'utf8'));
+
+test('Weekly CONOPS schedule has 15 dated weeks and the folder link remains', () => {
+  assert.strictEqual(schedule.length, 15);
+  assert.deepStrictEqual(schedule.map(x => x.week), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  for (const item of schedule) {
+    assert.ok(conops.parseYmd(item.start), item.title);
+    assert.ok(conops.parseYmd(item.end), item.title);
+    assert.ok(conops.safeUrl(item.url), item.title);
+    assert.ok(Array.isArray(item.llabs) && item.llabs.length, item.title);
+  }
+  const page = fs.readFileSync(path.join(root, 'weekly-conops', 'index.html'), 'utf8');
+  assert.ok(page.includes('Open the full Weekly CONOPS folder'));
+  assert.ok(page.includes(conops.folderUrl.replace(/&/g, '&amp;')));
+  assert.deepStrictEqual(conops.planForDate([], '2027-02-03'), {
+    empty: true, today: '2027-02-03', featured: null, weeks: [], others: [], label: ''
+  });
+});
+
+test('Weekly CONOPS featured week follows America/Chicago training dates', () => {
+  const before = conops.planForDate(schedule, '2026-12-29');
+  assert.strictEqual(before.featured.week, 1);
+  assert.strictEqual(before.label, 'Up next: TW 1');
+
+  const midweek = conops.planForDate(schedule, '2027-02-03');
+  assert.strictEqual(midweek.featured.week, 3);
+  assert.strictEqual(midweek.label, 'This week: TW 3');
+  assert.strictEqual(conops.formatRange(midweek.featured.start, midweek.featured.end), 'Feb 2 – Feb 4');
+
+  const between = conops.planForDate(schedule, '2027-01-29');
+  assert.strictEqual(between.featured.week, 3);
+  assert.strictEqual(between.label, 'Up next: TW 3');
+
+  const springBreak = conops.planForDate(schedule, '2027-03-17');
+  assert.strictEqual(springBreak.featured.week, 9);
+  assert.strictEqual(springBreak.label, 'Up next: TW 9');
+
+  const after = conops.planForDate(schedule, '2027-05-10');
+  assert.strictEqual(after.featured.week, 15);
+  assert.strictEqual(after.label, 'Up next: TW 15');
+
+  assert.strictEqual(conops.planForDate(schedule, '2027-02-01').label, 'This week: TW 3');
+  assert.deepStrictEqual(conops.planForDate(schedule, '2027-02-03').weeks.map(x => x.week), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.deepStrictEqual(conops.planForDate(schedule, '2026-12-29').weeks.map(x => x.week), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.strictEqual(conops.homepageSummary(midweek), 'This week: TW 3 · Tue: PT GLP I: Planning');
+  assert.deepStrictEqual(conops.splitLlab('Tue: PT GLP I: Planning'), { day: 'Tue', name: 'PT GLP I: Planning' });
+});
+
+test('Weekly CONOPS date override accepts YYYY-MM-DD only', () => {
+  assert.strictEqual(conops.parseYmd('2027-02-03'), '2027-02-03');
+  assert.strictEqual(conops.parseYmd('2027-02-30'), null);
+  assert.strictEqual(conops.resolveToday({ location: { search: '?date=2027-02-03' } }, new Date('2026-12-29T18:00:00Z')), '2027-02-03');
+  assert.strictEqual(conops.chicagoToday(new Date('2027-02-03T06:30:00Z')), '2027-02-03');
+  assert.strictEqual(conops.chicagoToday(new Date('2027-02-03T05:30:00Z')), '2027-02-02');
 });
