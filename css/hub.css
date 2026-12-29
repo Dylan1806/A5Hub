@@ -191,7 +191,13 @@ a:hover .button { background: #1d4ed8; }
   border-color: rgba(147, 197, 253, .7);
   box-shadow: 0 16px 32px -20px rgba(37, 99, 235, .8);
 }
+.conops-status { color: var(--blue); font-size: 13px; font-weight: 500; letter-spacing: .03em; }
 .conops-current-title { font-size: clamp(24px, 4vw, 32px); line-height: 1.2; font-weight: 700; letter-spacing: -.03em; }
+.conops-dates { color: var(--muted); font-size: 15px; }
+.conops-llabs { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.conops-llab { display: flex; align-items: baseline; gap: 10px; }
+.conops-day { min-width: 2.2em; color: #8b8b96; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.conops-llab-name { font-size: 15px; line-height: 1.4; }
 .conops-empty {
   margin: 8px 0 28px;
   padding: 28px 24px;
@@ -202,7 +208,7 @@ a:hover .button { background: #1d4ed8; }
 }
 .conops-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
 .conops-week {
-  display: flex; align-items: center;
+  display: flex; flex-direction: column; gap: 6px;
   padding: 16px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -210,7 +216,13 @@ a:hover .button { background: #1d4ed8; }
   transition: border-color .18s ease, background-color .18s ease;
 }
 .conops-week:hover { border-color: #3b82f6; background: var(--surface-hover); }
+.conops-week-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .conops-week-title { font-size: 16px; font-weight: 600; }
+.conops-week-dates { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.conops-week-llabs {
+  color: var(--muted); font-size: 13px; line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .conops-folder { margin-top: 8px; }
 .conops-folder a { color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .conops-folder a:hover { color: var(--blue); }
@@ -245,6 +257,7 @@ a:hover .button { background: #1d4ed8; }
   .icon-box { width: 40px; height: 40px; }
   .resource-title { grid-column: 2; font-size: 17px; margin-bottom: 3px; }
   .resource .description { grid-column: 2; display: none; }
+  #card-weeklyConops .description { display: block; }
   .description { font-size: 13px; }
   .pending { grid-column: 2; padding-top: 0; margin-top: 0; font-size: 12px; }
   .resource .arrow { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); }

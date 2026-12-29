@@ -56,29 +56,57 @@ test('homepage sections follow the requested order and director folder starts cl
 
 const conops = require('../js/conops.js');
 
-test('Weekly CONOPS data ships empty and the view has a clean empty state', () => {
-  const raw = JSON.parse(fs.readFileSync(path.join(root, 'data', 'conops.json'), 'utf8'));
-  assert.deepStrictEqual(raw, []);
-  const plan = conops.splitWeeks(raw);
-  assert.strictEqual(plan.empty, true);
-  assert.strictEqual(plan.current, null);
-  assert.deepStrictEqual(plan.earlier, []);
+const schedule = JSON.parse(fs.readFileSync(path.join(root, 'data', 'conops.json'), 'utf8'));
+
+test('Weekly CONOPS schedule has 15 dated weeks and the folder link remains', () => {
+  assert.strictEqual(schedule.length, 15);
+  assert.deepStrictEqual(schedule.map(x => x.week), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  for (const item of schedule) {
+    assert.ok(conops.parseYmd(item.start), item.title);
+    assert.ok(conops.parseYmd(item.end), item.title);
+    assert.ok(conops.safeUrl(item.url), item.title);
+    assert.ok(Array.isArray(item.llabs) && item.llabs.length, item.title);
+  }
   const page = fs.readFileSync(path.join(root, 'weekly-conops', 'index.html'), 'utf8');
-  assert.ok(page.includes('No CONOPS posted yet'));
   assert.ok(page.includes('Open the full Weekly CONOPS folder'));
   assert.ok(page.includes(conops.folderUrl.replace(/&/g, '&amp;')));
+  assert.deepStrictEqual(conops.planForDate([], '2027-02-03'), {
+    empty: true, today: '2027-02-03', featured: null, others: [], label: ''
+  });
 });
 
-test('Weekly CONOPS entries sort by week with the newest first', () => {
-  const shuffled = [
-    { week: 2, title: 'TW 2 CONOPS', url: 'https://example.com/tw2' },
-    { week: 1, title: 'TW 1 CONOPS', url: 'https://example.com/tw1' },
-    { week: 3, title: 'TW 3 CONOPS', url: 'https://example.com/tw3' }
-  ];
-  assert.deepStrictEqual(conops.sortWeeks(shuffled).map(x => x.week), [3, 2, 1]);
-  const plan = conops.splitWeeks(shuffled);
-  assert.strictEqual(plan.empty, false);
-  assert.strictEqual(plan.current.week, 3);
-  assert.strictEqual(plan.current.title, 'TW 3 CONOPS');
-  assert.deepStrictEqual(plan.earlier.map(x => x.week), [2, 1]);
+test('Weekly CONOPS featured week follows America/Chicago training dates', () => {
+  const before = conops.planForDate(schedule, '2026-12-29');
+  assert.strictEqual(before.featured.week, 1);
+  assert.strictEqual(before.label, 'Up next: TW 1');
+
+  const midweek = conops.planForDate(schedule, '2027-02-03');
+  assert.strictEqual(midweek.featured.week, 3);
+  assert.strictEqual(midweek.label, 'This week: TW 3');
+  assert.strictEqual(conops.formatRange(midweek.featured.start, midweek.featured.end), 'Feb 2 – Feb 4');
+
+  const between = conops.planForDate(schedule, '2027-01-29');
+  assert.strictEqual(between.featured.week, 3);
+  assert.strictEqual(between.label, 'Up next: TW 3');
+
+  const springBreak = conops.planForDate(schedule, '2027-03-17');
+  assert.strictEqual(springBreak.featured.week, 9);
+  assert.strictEqual(springBreak.label, 'Up next: TW 9');
+
+  const after = conops.planForDate(schedule, '2027-05-10');
+  assert.strictEqual(after.featured.week, 15);
+  assert.strictEqual(after.label, 'Up next: TW 15');
+
+  assert.strictEqual(conops.planForDate(schedule, '2027-02-01').label, 'This week: TW 3');
+  assert.deepStrictEqual(conops.planForDate(schedule, '2027-02-03').others.map(x => x.week), [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.strictEqual(conops.homepageSummary(midweek), 'This week: TW 3 · Tue: PT GLP I: Planning');
+  assert.deepStrictEqual(conops.splitLlab('Tue: PT GLP I: Planning'), { day: 'Tue', name: 'PT GLP I: Planning' });
+});
+
+test('Weekly CONOPS date override accepts YYYY-MM-DD only', () => {
+  assert.strictEqual(conops.parseYmd('2027-02-03'), '2027-02-03');
+  assert.strictEqual(conops.parseYmd('2027-02-30'), null);
+  assert.strictEqual(conops.resolveToday({ location: { search: '?date=2027-02-03' } }, new Date('2026-12-29T18:00:00Z')), '2027-02-03');
+  assert.strictEqual(conops.chicagoToday(new Date('2027-02-03T06:30:00Z')), '2027-02-03');
+  assert.strictEqual(conops.chicagoToday(new Date('2027-02-03T05:30:00Z')), '2027-02-02');
 });

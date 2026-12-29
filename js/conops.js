@@ -1,6 +1,6 @@
-// Weekly CONOPS list. Add a week by appending one object to data/conops.json:
-// {"week": 1, "title": "TW 1 CONOPS", "url": "https://..."}
+// Weekly CONOPS schedule. Edit data/conops.json to change weeks, dates, LLAB names, or folder URLs.
 var CONOPS_FOLDER_URL = 'https://iowastate.sharepoint.com/:f:/r/sites/Detachment250-POCChat/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FDetachment250%2DPOCChat%2FShared%20Documents%2FPOC%20Chat%20%28Active%29%2FA5%20Directorate%2FWeekly%20CONOPS&p=true&share=cgpPkfiw4On1Rqshfs%2DlqlVpEgUD3IPZ3c8CiKnKYYmWJqaRug';
+var CONOPS_TZ = 'America/Chicago';
 
 (function (root, factory) {
   var api = factory();
@@ -27,9 +27,72 @@ var CONOPS_FOLDER_URL = 'https://iowastate.sharepoint.com/:f:/r/sites/Detachment
     return Number.isInteger(n) && n > 0 ? n : null;
   }
 
+  function parseYmd(raw) {
+    if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+    var p = raw.split('-').map(Number);
+    var dt = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    if (dt.getUTCFullYear() !== p[0] || dt.getUTCMonth() !== p[1] - 1 || dt.getUTCDate() !== p[2]) return null;
+    return raw;
+  }
+
+  function ymdUtc(ymd) {
+    var p = ymd.split('-').map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  }
+
+  function addDays(ymd, days) {
+    var dt = ymdUtc(ymd);
+    dt.setUTCDate(dt.getUTCDate() + days);
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function mondayOnOrBefore(ymd) {
+    var day = ymdUtc(ymd).getUTCDay();
+    return addDays(ymd, day === 0 ? -6 : 1 - day);
+  }
+
+  function sundayOnOrAfter(ymd) {
+    var day = ymdUtc(ymd).getUTCDay();
+    return addDays(ymd, day === 0 ? 0 : 7 - day);
+  }
+
+  function chicagoToday(now) {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: CONOPS_TZ, year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(now || new Date());
+  }
+
+  function dateOverride(doc) {
+    try {
+      var search = (doc && doc.location && doc.location.search) || '';
+      return parseYmd(new URLSearchParams(search).get('date'));
+    } catch (e) { return null; }
+  }
+
+  function resolveToday(doc, now) {
+    return dateOverride(doc) || chicagoToday(now);
+  }
+
   function labelFor(entry) {
     var title = typeof entry.title === 'string' ? entry.title.trim() : '';
     return title || ('TW ' + entry.week + ' CONOPS');
+  }
+
+  function llabsOf(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.map(function (line) { return String(line == null ? '' : line).trim(); }).filter(Boolean);
+  }
+
+  function splitLlab(line) {
+    var m = /^([A-Za-z]{3}):\s*(.*)$/.exec(line);
+    return m ? { day: m[1], name: m[2] } : { day: '', name: line };
+  }
+
+  function formatRange(start, end) {
+    function fmt(ymd) {
+      return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(ymdUtc(ymd));
+    }
+    return fmt(start) + ' – ' + fmt(end);
   }
 
   function normalizeEntries(raw) {
@@ -40,23 +103,56 @@ var CONOPS_FOLDER_URL = 'https://iowastate.sharepoint.com/:f:/r/sites/Detachment
       if (!item || typeof item !== 'object') continue;
       var week = weekNumber(item.week);
       var url = safeUrl(item.url);
-      if (!week || !url) continue;
-      out.push({ week: week, title: labelFor({ week: week, title: item.title }), url: url });
+      var start = parseYmd(item.start);
+      var end = parseYmd(item.end);
+      if (!week || !url || !start || !end || start > end) continue;
+      out.push({
+        week: week,
+        title: labelFor({ week: week, title: item.title }),
+        start: start,
+        end: end,
+        llabs: llabsOf(item.llabs),
+        url: url
+      });
     }
     return out;
   }
 
   function sortWeeks(entries) {
-    return normalizeEntries(entries).sort(function (a, b) { return b.week - a.week; });
+    return normalizeEntries(entries).sort(function (a, b) { return a.week - b.week; });
   }
 
-  function splitWeeks(entries) {
-    var sorted = sortWeeks(entries);
+  function isCurrentWeek(today, entry) {
+    if (today >= entry.start && today <= entry.end) return true;
+    return today >= mondayOnOrBefore(entry.start) && today <= sundayOnOrAfter(entry.end);
+  }
+
+  function featureLabel(today, entry) {
+    return (isCurrentWeek(today, entry) ? 'This week: TW ' : 'Up next: TW ') + entry.week;
+  }
+
+  function planForDate(entries, today) {
+    var weeks = sortWeeks(entries);
+    if (!weeks.length) return { empty: true, today: today, featured: null, others: [], label: '' };
+    var featured = null;
+    for (var i = 0; i < weeks.length; i++) {
+      if (weeks[i].end >= today) { featured = weeks[i]; break; }
+    }
+    if (!featured) featured = weeks[weeks.length - 1];
     return {
-      current: sorted[0] || null,
-      earlier: sorted.slice(1),
-      empty: sorted.length === 0
+      empty: false,
+      today: today,
+      featured: featured,
+      others: weeks.filter(function (week) { return week.week !== featured.week; }),
+      label: featureLabel(today, featured),
+      current: isCurrentWeek(today, featured)
     };
+  }
+
+  function homepageSummary(plan) {
+    if (!plan.featured) return 'No CONOPS posted yet';
+    var first = plan.featured.llabs[0];
+    return first ? plan.label + ' · ' + first : plan.label;
   }
 
   function dataUrl(doc) {
@@ -81,8 +177,20 @@ var CONOPS_FOLDER_URL = 'https://iowastate.sharepoint.com/:f:/r/sites/Detachment
     return node;
   }
 
-  function renderPage(doc, entries) {
-    var plan = splitWeeks(entries);
+  function addLlabList(doc, parent, llabs) {
+    var list = el(doc, 'ul', 'conops-llabs');
+    llabs.forEach(function (line) {
+      var parts = splitLlab(line);
+      var item = el(doc, 'li', 'conops-llab');
+      if (parts.day) item.appendChild(el(doc, 'span', 'conops-day', parts.day));
+      item.appendChild(el(doc, 'span', 'conops-llab-name', parts.name || line));
+      list.appendChild(item);
+    });
+    parent.appendChild(list);
+  }
+
+  function renderPage(doc, entries, today) {
+    var plan = planForDate(entries, today || resolveToday(doc));
     var currentHost = doc.getElementById('conops-current');
     var earlierHost = doc.getElementById('conops-earlier');
     var emptyHost = doc.getElementById('conops-empty');
@@ -98,28 +206,36 @@ var CONOPS_FOLDER_URL = 'https://iowastate.sharepoint.com/:f:/r/sites/Detachment
     }
 
     emptyHost.hidden = true;
+    var featured = plan.featured;
     var current = el(doc, 'a', 'conops-current');
-    current.href = plan.current.url;
+    current.href = featured.url;
     current.target = '_blank';
     current.rel = 'noopener noreferrer';
-    current.appendChild(el(doc, 'span', 'conops-current-title', 'This week: ' + plan.current.title));
+    current.appendChild(el(doc, 'span', 'conops-status', plan.label));
+    current.appendChild(el(doc, 'span', 'conops-current-title', featured.title));
+    current.appendChild(el(doc, 'span', 'conops-dates', formatRange(featured.start, featured.end)));
+    addLlabList(doc, current, featured.llabs);
     current.appendChild(el(doc, 'span', 'sr-only', ' (opens in a new tab)'));
     currentHost.appendChild(current);
 
-    if (!plan.earlier.length) {
+    if (!plan.others.length) {
       earlierHost.hidden = true;
       return plan;
     }
 
     earlierHost.hidden = false;
-    earlierHost.appendChild(el(doc, 'h2', 'section-title', 'Earlier weeks'));
+    earlierHost.appendChild(el(doc, 'h2', 'section-title', 'All weeks'));
     var list = el(doc, 'div', 'conops-list');
-    plan.earlier.forEach(function (item) {
+    plan.others.forEach(function (item) {
       var row = el(doc, 'a', 'conops-week');
       row.href = item.url;
       row.target = '_blank';
       row.rel = 'noopener noreferrer';
-      row.appendChild(el(doc, 'span', 'conops-week-title', item.title));
+      var top = el(doc, 'span', 'conops-week-top');
+      top.appendChild(el(doc, 'span', 'conops-week-title', 'TW ' + item.week));
+      top.appendChild(el(doc, 'span', 'conops-week-dates', formatRange(item.start, item.end)));
+      row.appendChild(top);
+      row.appendChild(el(doc, 'span', 'conops-week-llabs', item.llabs.join(' · ')));
       row.appendChild(el(doc, 'span', 'sr-only', ' (opens in a new tab)'));
       list.appendChild(row);
     });
@@ -127,13 +243,14 @@ var CONOPS_FOLDER_URL = 'https://iowastate.sharepoint.com/:f:/r/sites/Detachment
     return plan;
   }
 
-  function decorateHomepageCard(doc, entries) {
+  function decorateHomepageCard(doc, entries, today) {
     var card = doc.getElementById('card-weeklyConops');
     if (!card) return;
     var desc = card.querySelector('.description');
-    var plan = splitWeeks(entries);
-    if (!desc) return;
-    desc.textContent = plan.current ? plan.current.title : 'No CONOPS posted yet';
+    var plan = planForDate(entries, today || resolveToday(doc));
+    if (desc) desc.textContent = homepageSummary(plan);
+    var override = dateOverride(doc);
+    if (override && card.tagName === 'A') card.setAttribute('href', './weekly-conops/?date=' + override);
   }
 
   function boot(doc) {
@@ -144,20 +261,28 @@ var CONOPS_FOLDER_URL = 'https://iowastate.sharepoint.com/:f:/r/sites/Detachment
       folder.rel = 'noopener noreferrer';
     }
     if (!doc.getElementById('conops-current')) return;
-    loadEntries(doc).then(function (entries) { renderPage(doc, entries); });
+    loadEntries(doc).then(function (entries) { renderPage(doc, entries, resolveToday(doc)); });
   }
 
   function bootHome(doc) {
     if (!doc.getElementById('card-weeklyConops')) return;
-    loadEntries(doc).then(function (entries) { decorateHomepageCard(doc, entries); });
+    loadEntries(doc).then(function (entries) { decorateHomepageCard(doc, entries, resolveToday(doc)); });
   }
 
   return {
     folderUrl: CONOPS_FOLDER_URL,
     safeUrl: safeUrl,
+    parseYmd: parseYmd,
+    chicagoToday: chicagoToday,
+    resolveToday: resolveToday,
+    formatRange: formatRange,
+    splitLlab: splitLlab,
     normalizeEntries: normalizeEntries,
     sortWeeks: sortWeeks,
-    splitWeeks: splitWeeks,
+    isCurrentWeek: isCurrentWeek,
+    featureLabel: featureLabel,
+    planForDate: planForDate,
+    homepageSummary: homepageSummary,
     loadEntries: loadEntries,
     renderPage: renderPage,
     decorateHomepageCard: decorateHomepageCard,
