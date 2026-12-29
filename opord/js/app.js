@@ -3,6 +3,7 @@
  */
 (function () {
   'use strict';
+  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers) return;
   var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers;
 
   var autosave = I.createAutosave(window.localStorage);
@@ -43,6 +44,7 @@
   function $(id) { return document.getElementById(id); }
   function toast(msg, ms) {
     var t = $('toast');
+    if (!t) return;
     t.textContent = msg; t.hidden = false;
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { t.hidden = true; }, ms || 4200);
@@ -95,6 +97,7 @@
   }
   function renderTabs() {
     var nav = $('tabs');
+    if (!nav) return;
     nav.innerHTML = '';
     var v = M.validate(week);
     TABS.forEach(function (t) {
@@ -111,6 +114,7 @@
   /* ---------------- side summary ---------------- */
   function renderSide() {
     var side = $('side'), v = M.validate(week), pctDone = v.total ? Math.round(v.filled / v.total * 100) : 0;
+    if (!side) return;
     side.innerHTML = '';
     var hrs = v.hours;
     var hrsCls = hrs.over8 ? 'bad' : (hrs.over6 ? 'warn' : 'ok');
@@ -144,6 +148,7 @@
   function renderPanel() {
     liveFns = [];
     var p = $('panel');
+    if (!p) return;
     p.innerHTML = '';
     if (activeTab === 'overview') renderOverview(p);
     else if (activeTab === 'hours') renderHours(p);
@@ -474,6 +479,7 @@
   function setWeek(w, msg) { week = w; activeTab = 'overview'; changed(); renderTabs(); renderPanel(); if (msg) toast(msg); }
 
   function wire() {
+    if (!$('btn-download') || !$('btn-sample') || !$('btn-new') || !$('btn-save') || !$('btn-load') || !$('file-draft') || !$('btn-theme')) return false;
     $('btn-download').addEventListener('click', download);
     $('btn-sample').addEventListener('click', function () {
       if (!confirm('Replace the current draft with the synthetic Demo Week? (Your current draft stays in Save Draft if you saved it.)')) return;
@@ -499,16 +505,22 @@
       try { localStorage.setItem('det250-opord-generator:theme', next); } catch (e) { /* ignore */ }
     });
     try { var th = localStorage.getItem('det250-opord-generator:theme'); if (th) document.documentElement.setAttribute('data-theme', th); } catch (e) { /* ignore */ }
+    return true;
   }
 
   /* ---------------- start ---------------- */
-  var saved = autosave.load();
-  week = saved ? saved.week : M.createEmptyWeek();
-  restoredAt = saved ? saved.savedAt : null;
-  wire();
-  renderTabs();
-  renderPanel();
-  var statePill = h('div', { class: 'hint', id: 'save-state', text: restoredAt ? 'Restored your autosaved draft from ' + new Date(restoredAt).toLocaleString() : 'New draft - autosaves in this browser.' });
-  document.querySelector('.foot').insertBefore(statePill, document.querySelector('.foot').firstChild);
-  window.OPORD_APP = { getWeek: function () { return week; } };
+  try {
+    var saved = autosave.load();
+    week = saved ? saved.week : M.createEmptyWeek();
+    restoredAt = saved ? saved.savedAt : null;
+    if (!wire()) return;
+    renderTabs();
+    renderPanel();
+    var foot = document.querySelector('.foot');
+    if (foot) {
+      var statePill = h('div', { class: 'hint', id: 'save-state', text: restoredAt ? 'Restored your autosaved draft from ' + new Date(restoredAt).toLocaleString() : 'New draft - autosaves in this browser.' });
+      foot.insertBefore(statePill, foot.firstChild);
+    }
+    window.OPORD_APP = { getWeek: function () { return week; } };
+  } catch (e) { /* keep the static OPORD page visible */ }
 })();

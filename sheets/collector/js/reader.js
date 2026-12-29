@@ -6,11 +6,19 @@
 
   // ---------- OCR ----------
   let ocrPromise = null;
+  function assetQuery() {
+    try {
+      const meta = document.querySelector('meta[name="asset-version"]');
+      const value = meta && meta.getAttribute("content");
+      return value ? "?v=" + encodeURIComponent(value) : "";
+    } catch (e) { return ""; }
+  }
   function getOcr(base) {
     if (!ocrPromise) {
+      const q = assetQuery();
       ocrPromise = Tesseract.createWorker("eng", 1, {
-        workerPath: base + "vendor/tesseract/worker.min.js",
-        corePath: base + "vendor/tesseract/tesseract-core-simd-lstm.wasm.js",
+        workerPath: base + "vendor/tesseract/worker.min.js" + q,
+        corePath: base + "vendor/tesseract/tesseract-core-simd-lstm.wasm.js" + q,
         langPath: base + "vendor/tesseract",
         gzip: true,
         logger: () => {},

@@ -41,6 +41,7 @@ jobs:
           mkdir -p _site
           cp -r index.html .nojekyll css js assets data opord sheets weekly-conops _site/
           rm -rf _site/opord/tests _site/opord/tools _site/opord/package.json _site/opord/.gitignore
+          find _site -type f \( -name '*.html' -o -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 sed -i "s/__ASSET_VERSION__/${GITHUB_SHA}/g"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

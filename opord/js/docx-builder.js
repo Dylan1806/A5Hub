@@ -267,7 +267,13 @@
   async function loadTemplate() {
     var g = (typeof self !== 'undefined') ? self : globalThis;
     try {
-      var res = await g.fetch('assets/opord-template.docx', { cache: 'no-cache' });
+      var version = '';
+      try {
+        var meta = g.document && g.document.querySelector && g.document.querySelector('meta[name="asset-version"]');
+        version = meta && (meta.getAttribute('content') || meta.content) ? String(meta.getAttribute('content') || meta.content).trim() : '';
+      } catch (e) { version = ''; }
+      var templateUrl = 'assets/opord-template.docx' + (version ? ('?v=' + encodeURIComponent(version)) : '');
+      var res = await g.fetch(templateUrl, { cache: 'no-cache' });
       if (res.ok) return await res.arrayBuffer();
     } catch (e) { /* fall through to embedded copy */ }
     if (g.OPORD_TEMPLATE_B64) {

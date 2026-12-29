@@ -54,12 +54,17 @@
   }
 
   function show(view) {
-    for (const id of ["loadView", "pickView", "sheetView", "doneView"]) $(id).classList.toggle("hidden", id !== view);
-    document.querySelector(".submit-bar").style.display = view === "sheetView" ? "" : "none";
+    for (const id of ["loadView", "pickView", "sheetView", "doneView"]) {
+      const node = $(id);
+      if (node) node.classList.toggle("hidden", id !== view);
+    }
+    const bar = document.querySelector(".submit-bar");
+    if (bar) bar.style.display = view === "sheetView" ? "" : "none";
   }
 
   function setBanner(text, isWarn) {
     const b = $("packetBanner");
+    if (!b) return;
     if (!text) { b.classList.add("hidden"); b.textContent = ""; return; }
     b.textContent = text;
     b.classList.toggle("warn", Boolean(isWarn));
@@ -479,6 +484,8 @@
   }
 
   function init() {
+    const required = ["packetInput", "changePacketBtn", "refreshPacketBtn", "retryPacketBtn", "trainerGrid", "grid", "picker", "objModal", "backBtn", "nextTrainerBtn", "submitBtn", "shareBtn", "retryBtn", "clearBtn", "loadMsg", "loadTitle", "loadSub"];
+    if (required.some((id) => !$(id))) return;
     $("packetInput").onchange = (e) => { if (e.target.files[0]) loadPacketFile(e.target.files[0]); e.target.value = ""; };
     $("changePacketBtn").onclick = () => {
       $("loadTitle").textContent = "Load a packet file (fallback)";
@@ -526,7 +533,7 @@
     loadFromQuery().then((ok) => {
       if (ok) return;
       loadPublishedPacket(false);
-    });
+    }).catch(() => { /* keep the load screen if packet fetch fails unexpectedly */ });
   }
-  init();
+  try { init(); } catch (e) { /* keep the static trainer page visible */ }
 })();

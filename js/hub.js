@@ -69,7 +69,9 @@ var HUB_LINKS = {
   var api = factory(HUB_LINKS);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.A5Hub = api;
-  if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function () { api.init(document); });
+  if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function () {
+    try { api.init(document); } catch (e) { /* keep the static page visible if a node is missing */ }
+  });
 })(typeof self !== 'undefined' ? self : this, function (links) {
   'use strict';
 
@@ -103,96 +105,105 @@ var HUB_LINKS = {
   function isExternal(url) { return !!url && /^https?:/i.test(url); }
 
   function init(doc) {
-    function el(tag, className, text) {
-      var node = doc.createElement(tag);
-      if (className) node.className = className;
-      if (text) node.textContent = text;
-      return node;
-    }
-    function svg(name) {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || ICONS.document) + '</svg>';
-    }
-    function icon(name, className) {
-      var span = el('span', className || 'icon-box');
-      span.setAttribute('aria-hidden', 'true');
-      span.innerHTML = svg(name);
-      return span;
-    }
-    function makeItem(key, item, className) {
-      var url = safeUrl(item.url);
-      var node = el(url ? 'a' : 'div', className + (url ? '' : ' is-pending'));
-      node.id = 'card-' + key;
-      if (url) {
-        node.setAttribute('href', url);
-        if (isExternal(url)) {
-          node.setAttribute('target', '_blank');
-          node.setAttribute('rel', 'noopener noreferrer');
-        }
-      } else {
-        node.setAttribute('aria-disabled', 'true');
+    if (!doc || typeof doc.getElementById !== 'function') return;
+    try {
+      function el(tag, className, text) {
+        var node = doc.createElement(tag);
+        if (className) node.className = className;
+        if (text) node.textContent = text;
+        return node;
       }
-      return node;
-    }
-    function addNewTabHint(node, item) {
-      if (isExternal(safeUrl(item.url))) node.appendChild(el('span', 'sr-only', ' (opens in a new tab)'));
-    }
-    function keys(obj) { return Object.keys(obj); }
+      function svg(name) {
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || ICONS.document) + '</svg>';
+      }
+      function icon(name, className) {
+        var span = el('span', className || 'icon-box');
+        span.setAttribute('aria-hidden', 'true');
+        span.innerHTML = svg(name);
+        return span;
+      }
+      function makeItem(key, item, className) {
+        var url = safeUrl(item && item.url);
+        var node = el(url ? 'a' : 'div', className + (url ? '' : ' is-pending'));
+        node.id = 'card-' + key;
+        if (url) {
+          node.setAttribute('href', url);
+          if (isExternal(url)) {
+            node.setAttribute('target', '_blank');
+            node.setAttribute('rel', 'noopener noreferrer');
+          }
+        } else {
+          node.setAttribute('aria-disabled', 'true');
+        }
+        return node;
+      }
+      function addNewTabHint(node, item) {
+        if (isExternal(safeUrl(item && item.url))) node.appendChild(el('span', 'sr-only', ' (opens in a new tab)'));
+      }
+      function keys(obj) { return obj && typeof obj === 'object' ? Object.keys(obj) : []; }
 
-    var primary = doc.getElementById('primary-links');
-    primary.textContent = '';
-    keys(links.primary).forEach(function (key) {
-      var item = links.primary[key];
-      var url = safeUrl(item.url);
-      var card = makeItem(key, item, key === 'llabSchedule' ? 'resource is-featured' : 'resource');
-      var top = el('div', 'resource-top');
-      top.appendChild(icon(item.icon));
-      if (url) top.appendChild(icon(isExternal(url) ? 'external' : 'arrow', 'arrow'));
-      card.appendChild(top);
-      card.appendChild(el('h2', 'resource-title', item.title));
-      card.appendChild(el('p', 'description', item.description));
-      if (!url) card.appendChild(el('span', 'pending', 'Link coming soon'));
-      addNewTabHint(card, item);
-      primary.appendChild(card);
-    });
+      var primary = doc.getElementById('primary-links');
+      if (primary && links && links.primary) {
+        primary.textContent = '';
+        keys(links.primary).forEach(function (key) {
+          var item = links.primary[key] || {};
+          var url = safeUrl(item.url);
+          var card = makeItem(key, item, key === 'llabSchedule' ? 'resource is-featured' : 'resource');
+          var top = el('div', 'resource-top');
+          top.appendChild(icon(item.icon));
+          if (url) top.appendChild(icon(isExternal(url) ? 'external' : 'arrow', 'arrow'));
+          card.appendChild(top);
+          card.appendChild(el('h2', 'resource-title', item.title));
+          card.appendChild(el('p', 'description', item.description));
+          if (!url) card.appendChild(el('span', 'pending', 'Link coming soon'));
+          addNewTabHint(card, item);
+          primary.appendChild(card);
+        });
+      }
 
-    var trainerSection = doc.getElementById('trainer-section');
-    trainerSection.textContent = '';
-    trainerSection.appendChild(el('h2', 'section-title', 'For trainers'));
-    var t = links.trainer;
-    var trainer = makeItem('sheets', t, 'trainer');
-    trainer.appendChild(icon(t.icon, 'icon-box trainer-icon'));
-    var copy = el('div', 'trainer-copy');
-    copy.appendChild(el('h3', '', t.title));
-    copy.appendChild(el('p', 'description', safeUrl(t.url) ? t.description : 'Link coming soon'));
-    trainer.appendChild(copy);
-    if (safeUrl(t.url)) {
-      var action = el('span', 'button', t.action || 'Open');
-      action.appendChild(icon(isExternal(safeUrl(t.url)) ? 'external' : 'arrow', 'button-arrow'));
-      trainer.appendChild(action);
-    }
-    addNewTabHint(trainer, t);
-    trainerSection.appendChild(trainer);
+      var trainerSection = doc.getElementById('trainer-section');
+      if (trainerSection && links && links.trainer) {
+        trainerSection.textContent = '';
+        trainerSection.appendChild(el('h2', 'section-title', 'For trainers'));
+        var t = links.trainer;
+        var trainer = makeItem('sheets', t, 'trainer');
+        trainer.appendChild(icon(t.icon, 'icon-box trainer-icon'));
+        var copy = el('div', 'trainer-copy');
+        copy.appendChild(el('h3', '', t.title));
+        copy.appendChild(el('p', 'description', safeUrl(t.url) ? t.description : 'Link coming soon'));
+        trainer.appendChild(copy);
+        if (safeUrl(t.url)) {
+          var action = el('span', 'button', t.action || 'Open');
+          action.appendChild(icon(isExternal(safeUrl(t.url)) ? 'external' : 'arrow', 'button-arrow'));
+          trainer.appendChild(action);
+        }
+        addNewTabHint(trainer, t);
+        trainerSection.appendChild(trainer);
+      }
 
-    var director = doc.getElementById('director-links');
-    director.textContent = '';
-    keys(links.director).forEach(function (key) {
-      var item = links.director[key];
-      var url = safeUrl(item.url);
-      var row = makeItem(key, item, 'director-link');
-      row.appendChild(icon(item.icon, 'icon-box small'));
-      var text = el('div', 'director-copy');
-      text.appendChild(el('h3', '', item.title));
-      text.appendChild(el('p', 'description', url ? item.description : 'Link coming soon'));
-      row.appendChild(text);
-      if (url) row.appendChild(icon(isExternal(url) ? 'external' : 'arrow', 'arrow'));
-      addNewTabHint(row, item);
-      director.appendChild(row);
-    });
+      var director = doc.getElementById('director-links');
+      if (director && links && links.director) {
+        director.textContent = '';
+        keys(links.director).forEach(function (key) {
+          var item = links.director[key] || {};
+          var url = safeUrl(item.url);
+          var row = makeItem(key, item, 'director-link');
+          row.appendChild(icon(item.icon, 'icon-box small'));
+          var text = el('div', 'director-copy');
+          text.appendChild(el('h3', '', item.title));
+          text.appendChild(el('p', 'description', url ? item.description : 'Link coming soon'));
+          row.appendChild(text);
+          if (url) row.appendChild(icon(isExternal(url) ? 'external' : 'arrow', 'arrow'));
+          addNewTabHint(row, item);
+          director.appendChild(row);
+        });
+      }
 
-    var folder = doc.querySelector('[data-icon="folder"]');
-    if (folder) folder.innerHTML = svg('folder');
+      var folder = typeof doc.querySelector === 'function' ? doc.querySelector('[data-icon="folder"]') : null;
+      if (folder) folder.innerHTML = svg('folder');
 
-    if (typeof A5Conops !== 'undefined' && A5Conops.bootHome) A5Conops.bootHome(doc);
+      if (typeof A5Conops !== 'undefined' && A5Conops.bootHome) A5Conops.bootHome(doc);
+    } catch (e) { /* keep whatever the page already rendered */ }
   }
 
   return { links: links, safeUrl: safeUrl, init: init };

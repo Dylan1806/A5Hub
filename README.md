@@ -50,6 +50,12 @@ node --test opord/tests/*.test.js tests/*.test.js   # Node 18+
 python3 -m http.server 8080                        # then open http://localhost:8080/
 ```
 
+## Cache busting
+
+Local stylesheets, scripts, and data fetches use the query string `?v=__ASSET_VERSION__`. That placeholder is the single version value for the site. The Pages workflow replaces `__ASSET_VERSION__` with the commit SHA on each deploy, so browsers load fresh CSS, JS, and `data/conops.json` after an update. HTML pages also send `<meta http-equiv="Cache-Control" content="no-cache">`.
+
+If you publish without that workflow, replace every `__ASSET_VERSION__` with a new value on each update.
+
 ## Deploy
 
 `.github/workflows/pages.yml` runs the tests and publishes the site to GitHub Pages on every push to `main`. One-time setup: **Settings → Pages → Source: GitHub Actions**. The site publishes at <https://dylan1806.github.io/A5Hub/>.
