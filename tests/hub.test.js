@@ -111,3 +111,73 @@ test('Weekly CONOPS date override accepts YYYY-MM-DD only', () => {
   assert.strictEqual(conops.chicagoToday(new Date('2027-02-03T06:30:00Z')), '2027-02-03');
   assert.strictEqual(conops.chicagoToday(new Date('2027-02-03T05:30:00Z')), '2027-02-02');
 });
+
+test('every HTML page cache-busts local CSS and JS and asks browsers not to cache HTML', () => {
+  const pages = [
+    'index.html',
+    'weekly-conops/index.html',
+    'sheets/index.html',
+    'sheets/collector/index.html',
+    'opord/index.html'
+  ];
+  for (const rel of pages) {
+    const page = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.ok(page.includes('<meta http-equiv="Cache-Control" content="no-cache">'), rel + ' cache meta');
+    assert.ok(page.includes('<meta name="asset-version" content="__ASSET_VERSION__">'), rel + ' version meta');
+    const refs = [...page.matchAll(/\b(?:href|src)="([^"]+\.(?:css|js|mjs)(?:\?[^"]*)?)"/g)].map((m) => m[1]);
+    assert.ok(refs.length, rel + ' has local assets');
+    for (const ref of refs) {
+      if (/^https?:/i.test(ref)) continue;
+      assert.match(ref, /\?v=__ASSET_VERSION__$/, rel + ' ' + ref);
+      const file = path.join(root, path.dirname(rel), ref.split('?')[0]);
+      assert.ok(fs.existsSync(file), file);
+    }
+  }
+});
+
+test('CONOPS JSON fetch uses no-cache and the shared asset version', async () => {
+  const home = {
+    location: { pathname: '/A5Hub/' },
+    querySelector: () => ({ getAttribute: () => '__ASSET_VERSION__', content: '__ASSET_VERSION__' })
+  };
+  const weekly = {
+    location: { pathname: '/A5Hub/weekly-conops/' },
+    querySelector: home.querySelector
+  };
+  assert.strictEqual(conops.withVersion(conops.dataUrl(home), home), './data/conops.json?v=__ASSET_VERSION__');
+  assert.strictEqual(conops.withVersion(conops.dataUrl(weekly), weekly), '../data/conops.json?v=__ASSET_VERSION__');
+
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    calls.push({ url, opts });
+    return { ok: true, json: async () => schedule };
+  };
+  try {
+    const entries = await conops.loadEntries(home);
+    assert.strictEqual(entries.length, 15);
+    assert.deepStrictEqual(calls, [{ url: './data/conops.json?v=__ASSET_VERSION__', opts: { cache: 'no-cache' } }]);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('hub and CONOPS boot stay quiet when expected nodes or data are missing', async () => {
+  assert.doesNotThrow(() => hub.init(null));
+  assert.doesNotThrow(() => hub.init({
+    getElementById: () => null,
+    querySelector: () => null,
+    createElement: () => ({ appendChild() {}, setAttribute() {} })
+  }));
+  assert.doesNotThrow(() => conops.boot(null));
+  assert.doesNotThrow(() => conops.bootHome({ getElementById: () => null }));
+  assert.doesNotThrow(() => conops.renderPage({}, [], '2027-02-03'));
+  const originalFetch = global.fetch;
+  global.fetch = async () => { throw new Error('offline'); };
+  try {
+    const entries = await conops.loadEntries({ location: { pathname: '/' } });
+    assert.deepStrictEqual(entries, []);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

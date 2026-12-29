@@ -1,7 +1,20 @@
 // A5 collector: digital trainer submissions (.json) + optional returned PDF/image sheets
 // -> one combined Excel workbook (same layout as the Objective Sheet Reader).
-import * as pdfjsLib from "../vendor/pdfjs/pdf.min.mjs";
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
+function assetQuery() {
+  try {
+    const meta = document.querySelector('meta[name="asset-version"]');
+    const value = meta && meta.getAttribute("content");
+    return value ? "?v=" + encodeURIComponent(value) : "";
+  } catch (e) { return ""; }
+}
+const ASSET_Q = assetQuery();
+let pdfjsLib = null;
+try {
+  pdfjsLib = await import("../vendor/pdfjs/pdf.min.mjs" + ASSET_Q);
+  if (pdfjsLib && pdfjsLib.GlobalWorkerOptions) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mjs" + ASSET_Q, import.meta.url).href;
+  }
+} catch (e) { pdfjsLib = null; }
 
 const R = window.SheetReader;
 const SC = window.SheetCombine;
@@ -14,9 +27,10 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function setProgress(frac, text) {
-  $("progress").classList.remove("hidden");
-  $("progressFill").style.width = Math.round(frac * 100) + "%";
-  $("progressText").textContent = text;
+  const progress = $("progress"), fill = $("progressFill"), label = $("progressText");
+  if (progress) progress.classList.remove("hidden");
+  if (fill) fill.style.width = Math.round(frac * 100) + "%";
+  if (label) label.textContent = text;
 }
 
 // ---------- digital submissions ----------
@@ -57,6 +71,7 @@ async function readJson(file) {
 
 // ---------- PDF / image fallback (same engine as the Objective Sheet Reader) ----------
 async function renderPdfPages(file) {
+  if (!pdfjsLib) throw new Error("PDF reader failed to load.");
   const buf = await file.arrayBuffer();
   const doc = await pdfjsLib.getDocument({ data: buf }).promise;
   const pages = [];
@@ -366,6 +381,7 @@ function saveCode(code) {
 
 function setDriveStatus(text, kind) {
   const el = $("drivePullStatus");
+  if (!el) return;
   el.textContent = text;
   el.className = "status" + (kind ? " " + kind : "");
 }
@@ -430,6 +446,7 @@ window.collectorPullFromDrive = pullFromDrive;
 
 function init() {
   const dz = $("dropzone"), fi = $("fileInput");
+  if (!dz || !fi || !$("masterInput") || !$("downloadBtn") || !$("folderInput") || !$("clearBtn") || !$("sourcesTable") || !$("conflictBox") || !$("pullDriveBtn") || !$("weekFilterSelect")) return;
   dz.onclick = () => fi.click();
   fi.onchange = () => { processFiles(fi.files); fi.value = ""; };
   ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("dragover"); }));
@@ -454,4 +471,4 @@ function init() {
   $("weekFilterSelect").onchange = () => pullFromDrive();
   window.collectorReady = true;
 }
-init();
+try { init(); } catch (e) { /* keep the static collector page visible */ }

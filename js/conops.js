@@ -6,7 +6,9 @@ var CONOPS_TZ = 'America/Chicago';
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.A5Conops = api;
-  if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function () { api.boot(document); });
+  if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function () {
+    try { api.boot(document); } catch (e) { /* keep the static page visible if a node is missing */ }
+  });
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
@@ -157,14 +159,28 @@ var CONOPS_TZ = 'America/Chicago';
   }
 
   function dataUrl(doc) {
-    var path = (doc.location && doc.location.pathname) || '';
+    var path = (doc && doc.location && doc.location.pathname) || '';
     return /\/weekly-conops(\/|$)/.test(path) ? '../data/conops.json' : './data/conops.json';
+  }
+
+  function assetVersion(doc) {
+    try {
+      var meta = doc && typeof doc.querySelector === 'function' ? doc.querySelector('meta[name="asset-version"]') : null;
+      var value = meta && (meta.getAttribute('content') || meta.content);
+      return value ? String(value).trim() : '';
+    } catch (e) { return ''; }
+  }
+
+  function withVersion(url, doc) {
+    var version = assetVersion(doc);
+    if (!version) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(version);
   }
 
   function loadEntries(doc) {
     if (typeof fetch !== 'function') return Promise.resolve([]);
-    return fetch(dataUrl(doc), { cache: 'no-store' }).then(function (res) {
-      if (!res.ok) return [];
+    return fetch(withVersion(dataUrl(doc), doc), { cache: 'no-cache' }).then(function (res) {
+      if (!res || !res.ok) return [];
       return res.json();
     }).then(function (raw) {
       return sortWeeks(raw);
@@ -192,6 +208,7 @@ var CONOPS_TZ = 'America/Chicago';
 
   function renderPage(doc, entries, today) {
     var plan = planForDate(entries, today || resolveToday(doc));
+    if (!doc || typeof doc.getElementById !== 'function') return plan;
     var currentHost = doc.getElementById('conops-current');
     var earlierHost = doc.getElementById('conops-earlier');
     var emptyHost = doc.getElementById('conops-empty');
@@ -249,9 +266,10 @@ var CONOPS_TZ = 'America/Chicago';
   }
 
   function decorateHomepageCard(doc, entries, today) {
+    if (!doc || typeof doc.getElementById !== 'function') return;
     var card = doc.getElementById('card-weeklyConops');
     if (!card) return;
-    var desc = card.querySelector('.description');
+    var desc = typeof card.querySelector === 'function' ? card.querySelector('.description') : null;
     var plan = planForDate(entries, today || resolveToday(doc));
     if (desc) desc.textContent = homepageSummary(plan);
     var override = dateOverride(doc);
@@ -259,19 +277,27 @@ var CONOPS_TZ = 'America/Chicago';
   }
 
   function boot(doc) {
-    var folder = doc.getElementById('conops-folder');
-    if (folder) {
-      folder.href = CONOPS_FOLDER_URL;
-      folder.target = '_blank';
-      folder.rel = 'noopener noreferrer';
-    }
-    if (!doc.getElementById('conops-current')) return;
-    loadEntries(doc).then(function (entries) { renderPage(doc, entries, resolveToday(doc)); });
+    if (!doc || typeof doc.getElementById !== 'function') return;
+    try {
+      var folder = doc.getElementById('conops-folder');
+      if (folder) {
+        folder.href = CONOPS_FOLDER_URL;
+        folder.target = '_blank';
+        folder.rel = 'noopener noreferrer';
+      }
+      if (!doc.getElementById('conops-current')) return;
+      loadEntries(doc).then(function (entries) {
+        try { renderPage(doc, entries, resolveToday(doc)); } catch (e) { /* leave the empty-state copy in place */ }
+      }).catch(function () { /* missing data should not blank the page */ });
+    } catch (e) { /* keep the static page visible */ }
   }
 
   function bootHome(doc) {
+    if (!doc || typeof doc.getElementById !== 'function') return;
     if (!doc.getElementById('card-weeklyConops')) return;
-    loadEntries(doc).then(function (entries) { decorateHomepageCard(doc, entries, resolveToday(doc)); });
+    loadEntries(doc).then(function (entries) {
+      try { decorateHomepageCard(doc, entries, resolveToday(doc)); } catch (e) { /* keep the default card copy */ }
+    }).catch(function () { /* missing data should not blank the homepage */ });
   }
 
   return {
@@ -288,6 +314,9 @@ var CONOPS_TZ = 'America/Chicago';
     featureLabel: featureLabel,
     planForDate: planForDate,
     homepageSummary: homepageSummary,
+    dataUrl: dataUrl,
+    assetVersion: assetVersion,
+    withVersion: withVersion,
     loadEntries: loadEntries,
     renderPage: renderPage,
     decorateHomepageCard: decorateHomepageCard,
