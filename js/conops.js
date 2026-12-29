@@ -133,7 +133,7 @@ var CONOPS_TZ = 'America/Chicago';
 
   function planForDate(entries, today) {
     var weeks = sortWeeks(entries);
-    if (!weeks.length) return { empty: true, today: today, featured: null, others: [], label: '' };
+    if (!weeks.length) return { empty: true, today: today, featured: null, weeks: [], others: [], label: '' };
     var featured = null;
     for (var i = 0; i < weeks.length; i++) {
       if (weeks[i].end >= today) { featured = weeks[i]; break; }
@@ -143,6 +143,7 @@ var CONOPS_TZ = 'America/Chicago';
       empty: false,
       today: today,
       featured: featured,
+      weeks: weeks,
       others: weeks.filter(function (week) { return week.week !== featured.week; }),
       label: featureLabel(today, featured),
       current: isCurrentWeek(today, featured)
@@ -218,7 +219,7 @@ var CONOPS_TZ = 'America/Chicago';
     current.appendChild(el(doc, 'span', 'sr-only', ' (opens in a new tab)'));
     currentHost.appendChild(current);
 
-    if (!plan.others.length) {
+    if (!plan.weeks.length) {
       earlierHost.hidden = true;
       return plan;
     }
@@ -226,13 +227,17 @@ var CONOPS_TZ = 'America/Chicago';
     earlierHost.hidden = false;
     earlierHost.appendChild(el(doc, 'h2', 'section-title', 'All weeks'));
     var list = el(doc, 'div', 'conops-list');
-    plan.others.forEach(function (item) {
-      var row = el(doc, 'a', 'conops-week');
+    plan.weeks.forEach(function (item) {
+      var featuredRow = item.week === plan.featured.week;
+      var row = el(doc, 'a', featuredRow ? 'conops-week is-featured' : 'conops-week');
       row.href = item.url;
       row.target = '_blank';
       row.rel = 'noopener noreferrer';
       var top = el(doc, 'span', 'conops-week-top');
-      top.appendChild(el(doc, 'span', 'conops-week-title', 'TW ' + item.week));
+      var title = el(doc, 'span', 'conops-week-heading');
+      title.appendChild(el(doc, 'span', 'conops-week-title', 'TW ' + item.week));
+      if (featuredRow) title.appendChild(el(doc, 'span', 'conops-week-tag', plan.current ? 'This week' : 'Up next'));
+      top.appendChild(title);
       top.appendChild(el(doc, 'span', 'conops-week-dates', formatRange(item.start, item.end)));
       row.appendChild(top);
       row.appendChild(el(doc, 'span', 'conops-week-llabs', item.llabs.join(' · ')));

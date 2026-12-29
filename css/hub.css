@@ -216,8 +216,14 @@ a:hover .button { background: #1d4ed8; }
   transition: border-color .18s ease, background-color .18s ease;
 }
 .conops-week:hover { border-color: #3b82f6; background: var(--surface-hover); }
+.conops-week.is-featured {
+  border-left: 2px solid var(--blue);
+  background: #121820;
+}
 .conops-week-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.conops-week-heading { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
 .conops-week-title { font-size: 16px; font-weight: 600; }
+.conops-week-tag { color: var(--blue); font-size: 12px; font-weight: 500; }
 .conops-week-dates { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .conops-week-llabs {
   color: var(--muted); font-size: 13px; line-height: 1.4;

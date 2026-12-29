@@ -71,7 +71,7 @@ test('Weekly CONOPS schedule has 15 dated weeks and the folder link remains', ()
   assert.ok(page.includes('Open the full Weekly CONOPS folder'));
   assert.ok(page.includes(conops.folderUrl.replace(/&/g, '&amp;')));
   assert.deepStrictEqual(conops.planForDate([], '2027-02-03'), {
-    empty: true, today: '2027-02-03', featured: null, others: [], label: ''
+    empty: true, today: '2027-02-03', featured: null, weeks: [], others: [], label: ''
   });
 });
 
@@ -98,7 +98,8 @@ test('Weekly CONOPS featured week follows America/Chicago training dates', () =>
   assert.strictEqual(after.label, 'Up next: TW 15');
 
   assert.strictEqual(conops.planForDate(schedule, '2027-02-01').label, 'This week: TW 3');
-  assert.deepStrictEqual(conops.planForDate(schedule, '2027-02-03').others.map(x => x.week), [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.deepStrictEqual(conops.planForDate(schedule, '2027-02-03').weeks.map(x => x.week), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.deepStrictEqual(conops.planForDate(schedule, '2026-12-29').weeks.map(x => x.week), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   assert.strictEqual(conops.homepageSummary(midweek), 'This week: TW 3 · Tue: PT GLP I: Planning');
   assert.deepStrictEqual(conops.splitLlab('Tue: PT GLP I: Planning'), { day: 'Tue', name: 'PT GLP I: Planning' });
 });
