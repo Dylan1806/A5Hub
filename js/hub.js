@@ -14,13 +14,13 @@ var HUB_LINKS = {
     weeklyConops: {
       title: 'Weekly CONOPS',
       description: 'Review the plan for this week.',
-      url: '',
+      url: './weekly-conops/',
       icon: 'document'
     },
     objectiveGuide: {
       title: 'S27 Objective Guide',
       description: 'Look up training objectives.',
-      url: '',
+      url: 'https://iowastate.sharepoint.com/:b:/r/sites/Detachment250-POCChat/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FDetachment250%2DPOCChat%2FShared%20Documents%2FPOC%20Chat%20%28Active%29%2FA5%20Directorate%2FV1%2E0%5FS27Objective%20Guide%2Epdf&parent=%2Fsites%2FDetachment250%2DPOCChat%2FShared%20Documents%2FPOC%20Chat%20%28Active%29%2FA5%20Directorate&p=true&share=cQqmOp%2Drjw14TKP0gBudLvT3EgUDAR2%5FKhruRX4JkiRqkv8BaQ',
       icon: 'book'
     },
     pocicInformation: {
@@ -143,7 +143,7 @@ var HUB_LINKS = {
     keys(links.primary).forEach(function (key) {
       var item = links.primary[key];
       var url = safeUrl(item.url);
-      var card = makeItem(key, item, 'resource');
+      var card = makeItem(key, item, key === 'llabSchedule' ? 'resource is-featured' : 'resource');
       var top = el('div', 'resource-top');
       top.appendChild(icon(item.icon));
       if (url) top.appendChild(icon(isExternal(url) ? 'external' : 'arrow', 'arrow'));
@@ -191,6 +191,8 @@ var HUB_LINKS = {
 
     var folder = doc.querySelector('[data-icon="folder"]');
     if (folder) folder.innerHTML = svg('folder');
+
+    if (typeof A5Conops !== 'undefined' && A5Conops.bootHome) A5Conops.bootHome(doc);
   }
 
   return { links: links, safeUrl: safeUrl, init: init };

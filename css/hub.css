@@ -19,7 +19,9 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse 70% 42% at 50% -8%, rgba(37, 99, 235, .16), transparent 62%),
+    var(--bg);
   color: var(--text);
   line-height: 1.5;
 }
@@ -39,18 +41,39 @@ svg { width: 24px; height: 24px; display: block; flex-shrink: 0; }
   flex: 1;
 }
 .hero { margin-bottom: 40px; }
-.eyebrow { color: var(--blue); font-size: 14px; font-weight: 500; margin-bottom: 12px; letter-spacing: .01em; }
-h1 { font-size: clamp(36px, 5vw, 52px); line-height: 1.12; letter-spacing: -.035em; font-weight: 600; }
+.eyebrow { color: var(--blue); font-size: 14px; font-weight: 500; margin-bottom: 12px; letter-spacing: .04em; }
+h1 { font-size: clamp(38px, 5.2vw, 56px); line-height: 1.08; letter-spacing: -.042em; font-weight: 700; }
+h1::after {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 2px;
+  margin-top: 16px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--blue), rgba(96, 165, 250, 0));
+}
 .lede { margin-top: 14px; color: var(--muted); font-size: 18px; }
+.back-link { margin: 0 0 28px; }
+.back-link a { color: var(--muted); font-size: 14px; }
+.back-link a:hover { color: var(--blue); }
+.wrap-narrow { max-width: 720px; }
 
 .primary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .resource {
   display: flex; flex-direction: column; min-height: 236px;
   padding: 26px 24px 24px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(180deg, rgba(96, 165, 250, .28), rgba(38, 38, 41, .95) 48%) border-box;
+  border: 1px solid transparent;
   border-radius: 16px;
-  transition: border-color .18s ease, background-color .18s ease;
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.resource.is-featured {
+  background:
+    linear-gradient(180deg, #121926, var(--surface)) padding-box,
+    linear-gradient(180deg, rgba(96, 165, 250, .7), rgba(37, 99, 235, .28) 55%, rgba(38, 38, 41, .95)) border-box;
+  box-shadow: 0 0 0 1px rgba(96, 165, 250, .08), 0 18px 40px -28px rgba(37, 99, 235, .7);
 }
 .resource-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; }
 .icon-box {
@@ -63,10 +86,26 @@ h1 { font-size: clamp(36px, 5vw, 52px); line-height: 1.12; letter-spacing: -.035
 .resource-title { font-size: 19px; line-height: 1.3; letter-spacing: -.015em; font-weight: 600; margin-bottom: 8px; }
 .description { color: var(--muted); font-size: 14px; line-height: 1.55; }
 .pending { margin-top: auto; padding-top: 22px; color: #92929c; font-size: 13px; }
-.is-pending { background: #0d0d0f; }
+.is-pending {
+  background:
+    linear-gradient(#0d0d0f, #0d0d0f) padding-box,
+    linear-gradient(180deg, rgba(96, 165, 250, .14), rgba(38, 38, 41, .95) 48%) border-box;
+}
 .is-pending .icon-box { background: #18181b; color: #888892; }
 
-a:hover.resource, a:hover.director-link, a:hover.trainer { border-color: #3b82f6; background: var(--surface-hover); }
+a:hover.resource {
+  transform: translateY(-2px);
+  background:
+    linear-gradient(var(--surface-hover), var(--surface-hover)) padding-box,
+    linear-gradient(180deg, rgba(96, 165, 250, .55), rgba(59, 130, 246, .28) 50%) border-box;
+  box-shadow: 0 12px 28px -20px rgba(37, 99, 235, .65);
+}
+a:hover.resource.is-featured {
+  background:
+    linear-gradient(180deg, #152033, var(--surface-hover)) padding-box,
+    linear-gradient(180deg, rgba(147, 197, 253, .85), rgba(37, 99, 235, .4) 55%) border-box;
+}
+a:hover.director-link, a:hover.trainer { border-color: #3b82f6; background: var(--surface-hover); }
 a:hover .arrow { color: var(--blue); }
 
 .section-title { font-size: 16px; font-weight: 500; color: #c8c8cf; margin-bottom: 16px; }
@@ -137,6 +176,46 @@ a:hover .button { background: #1d4ed8; }
 .noscript { margin-top: 32px; }
 .noscript a { color: var(--blue); text-decoration: underline; line-height: 2; }
 
+.conops-current {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 28px 28px 26px;
+  margin-bottom: 28px;
+  background: linear-gradient(180deg, #152033, #101826);
+  border: 1px solid rgba(96, 165, 250, .45);
+  border-radius: 16px;
+  box-shadow: 0 18px 40px -28px rgba(37, 99, 235, .75);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.conops-current:hover {
+  transform: translateY(-2px);
+  border-color: rgba(147, 197, 253, .7);
+  box-shadow: 0 16px 32px -20px rgba(37, 99, 235, .8);
+}
+.conops-kicker { color: var(--blue); font-size: 13px; font-weight: 500; letter-spacing: .04em; }
+.conops-current-title { font-size: clamp(24px, 4vw, 32px); line-height: 1.2; font-weight: 700; letter-spacing: -.03em; }
+.conops-empty {
+  margin: 8px 0 28px;
+  padding: 28px 24px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.conops-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+.conops-week {
+  display: flex; align-items: center;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: border-color .18s ease, background-color .18s ease;
+}
+.conops-week:hover { border-color: #3b82f6; background: var(--surface-hover); }
+.conops-week-title { font-size: 16px; font-weight: 600; }
+.conops-folder { margin-top: 8px; }
+.conops-folder a { color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.conops-folder a:hover { color: var(--blue); }
+
 @media (max-width: 900px) {
   .wrap { padding: 56px 28px 56px; }
   .primary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -160,6 +239,8 @@ a:hover .button { background: #1d4ed8; }
     align-items: center; column-gap: 14px;
     min-height: 80px; padding: 16px 44px 16px 16px; border-radius: 14px;
   }
+  .conops-current { padding: 22px 20px; }
+  .conops-current-title { font-size: 24px; }
   .resource-top { display: contents; }
   .resource-top .icon-box { grid-column: 1; grid-row: 1 / -1; }
   .icon-box { width: 40px; height: 40px; }
