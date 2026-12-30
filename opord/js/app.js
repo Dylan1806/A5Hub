@@ -3,8 +3,8 @@
  */
 (function () {
   'use strict';
-  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers) return;
-  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers;
+  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers || !OPORD.sources) return;
+  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers, S = OPORD.sources;
 
   var autosave = I.createAutosave(window.localStorage);
   var week = null;
@@ -14,10 +14,14 @@
   var restoredAt = null;
   var weatherStatus = '';
   var importStatus = { conops: '', ptplan: '' };
+  var importedDocs = [];
 
-  var TABS = [{ id: 'overview', label: 'Overview & Dates' }]
-    .concat(M.EVENT_DEFS.map(function (d) { return { id: d.id, label: d.tab }; }))
-    .concat([{ id: 'hours', label: 'Weekly Hours & Routing' }]);
+  function currentTabs() {
+    return [{ id: 'overview', label: 'Overview & Dates' }]
+      .concat(M.eventIds(week).map(function (id) { return { id: id, label: M.eventDef(id).tab }; }))
+      .concat([{ id: 'hours', label: 'Weekly Hours & Routing' }]);
+  }
+  var TABS = currentTabs();
 
   /* ---------------- tiny DOM helper ---------------- */
   function h(tag, props) {
@@ -54,7 +58,7 @@
   /* ---------------- change tracking ---------------- */
   function changed() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { if (autosave.save(week)) { var s = $('save-state'); if (s) s.textContent = 'Autosaved in this browser ' + new Date().toLocaleTimeString(); } }, 400);
+    saveTimer = setTimeout(function () { if (autosave.save(week, { imports: importedDocs })) { var s = $('save-state'); if (s) s.textContent = 'Autosaved in this browser ' + new Date().toLocaleTimeString(); } }, 400);
     liveFns.forEach(function (f) { f(); });
     renderSide();
     renderTabs();
@@ -100,6 +104,7 @@
     if (!nav) return;
     nav.innerHTML = '';
     var v = M.validate(week);
+    TABS = currentTabs();
     TABS.forEach(function (t) {
       var st = null;
       if (t.id === 'overview') st = v.missing.some(function (m) { return m.tab === 'overview'; }) ? 'todo' : 'done';
@@ -156,25 +161,86 @@
     renderSide();
   }
 
+  var lastImportedEvents = [];
+  function applyImportedDocs() {
+    var resetIds = lastImportedEvents.slice();
+    importedDocs.forEach(function (d) { if (d.assignedTo) resetIds.push(d.assignedTo); if (d.previousAssignedTo) resetIds.push(d.previousAssignedTo); });
+    week = S.reapplyAll(week, importedDocs, resetIds);
+    lastImportedEvents = importedDocs.map(function (d) { return d.assignedTo; }).filter(Boolean);
+  }
+  function ingestFiles(kind, fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return Promise.resolve();
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        return file.arrayBuffer().then(function (buf) { return I.parseUpload(file.name, buf); }).then(function (parsed) {
+          if (parsed.type !== 'docx') {
+            importedDocs.push({ id: 'imp-' + Date.now(), name: file.name, kind: kind, assignedTo: '', extracted: { flags: ['Excel files are read, but CONOPS / PT mapping uses Word .docx files.'], filled: [] }, flags: ['Excel files are read, but CONOPS / PT mapping uses Word .docx files.'], summary: I.describeParsed(parsed), filled: [] });
+            return;
+          }
+          importedDocs.push(S.makeDoc(parsed, file.name, kind, importedDocs));
+        }).catch(function (e) {
+          importedDocs.push({ id: 'imp-' + Date.now() + '-err', name: file.name, kind: kind, assignedTo: '', extracted: { flags: [e.message], filled: [] }, flags: ['Could not read that file: ' + e.message], summary: 'Could not read file', filled: [] });
+        });
+      });
+    });
+    return chain.then(function () {
+      applyImportedDocs();
+      importStatus[kind] = files.length + ' file(s) added. Earlier imports were kept.';
+      renderPanel();
+      changed();
+      toast('Imported ' + files.length + ' file(s).');
+    });
+  }
   function dropzone(kind, title) {
-    var input = h('input', { type: 'file', accept: '.docx,.xlsx', hidden: true });
+    var input = h('input', { type: 'file', accept: '.docx,.xlsx', hidden: true, multiple: true });
     var status = h('div', { class: 'status', text: importStatus[kind] || I.STATUS_TEXT });
-    function handle(file) {
-      if (!file) return;
-      file.arrayBuffer().then(function (buf) { return I.parseUpload(file.name, buf); }).then(function (parsed) {
-        var r = I.runImporters(kind, parsed, week);
-        var msg = file.name + ' - ' + I.describeParsed(parsed) + ' ' + r.message;
-        if (r.applied && r.week) { week = r.week; msg += ' ' + (r.notes || []).join(' '); renderPanel(); changed(); }
-        importStatus[kind] = msg; status.textContent = msg;
-      }).catch(function (e) { importStatus[kind] = 'Could not read that file: ' + e.message; status.textContent = importStatus[kind]; });
-    }
     var box = h('div', { class: 'drop', tabindex: '0', role: 'button', onclick: function () { input.click(); },
       onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } },
       ondragover: function (e) { e.preventDefault(); box.classList.add('over'); }, ondragleave: function () { box.classList.remove('over'); },
-      ondrop: function (e) { e.preventDefault(); box.classList.remove('over'); handle(e.dataTransfer.files[0]); } },
-      h('strong', { text: title }), h('div', { text: 'Drop a .docx / .xlsx here or click to choose (read locally, never uploaded)' }), status);
-    input.addEventListener('change', function () { handle(input.files[0]); input.value = ''; });
+      ondrop: function (e) { e.preventDefault(); box.classList.remove('over'); ingestFiles(kind, e.dataTransfer.files); } },
+      h('strong', { text: title }), h('div', { text: 'Drop one or more .docx files here, or click to choose several (read locally, never uploaded)' }), status);
+    input.addEventListener('change', function () { ingestFiles(kind, input.files); input.value = ''; });
     return h('div', null, box, input);
+  }
+  function importListCard() {
+    var card = h('div', { class: 'card' }, h('h2', { text: 'Imported files' }),
+      h('p', { class: 'hint', text: 'Each file is assigned by weekday and type. Reassign or remove a file without clearing the others. Unfilled template placeholders are skipped and listed as flags.' }));
+    if (!importedDocs.length) {
+      card.appendChild(h('p', { class: 'hint', text: 'No CONOPS or PT plans imported yet.' }));
+      return card;
+    }
+    var list = h('div', { class: 'import-list' });
+    importedDocs.forEach(function (doc) {
+      var sel = h('select', null, [h('option', { value: '', text: 'Unassigned' })].concat(M.eventIds(week).map(function (id) { return h('option', { value: id, text: M.eventDef(id).tab }); })));
+      sel.value = doc.assignedTo || '';
+      sel.addEventListener('change', function () { doc.assignedTo = sel.value; doc.manualAssign = true; applyImportedDocs(); renderPanel(); changed(); });
+      var flags = (doc.flags || []).filter(Boolean);
+      list.appendChild(h('div', { class: 'import-item' },
+        h('div', { class: 'row' }, h('strong', { text: doc.name }), h('span', { class: 'pill', text: doc.kind === 'ptplan' ? 'PT Plan' : (doc.kind === 'conops' ? 'CONOPS' : 'Unknown') }),
+          h('button', { type: 'button', class: 'btn btn-small btn-danger', text: 'Remove', onclick: function () {
+            importedDocs = importedDocs.filter(function (x) { return x.id !== doc.id; });
+            applyImportedDocs(); renderPanel(); changed();
+          } })),
+        h('div', { class: 'hint', text: doc.summary || '' }),
+        h('div', { class: 'field' }, h('label', { text: 'Assign to event' }), sel),
+        doc.filled && doc.filled.length ? h('div', { class: 'hint', text: 'Imported: ' + doc.filled.join(', ') }) : null,
+        referenceBlock(doc),
+        flags.length ? h('ul', { class: 'import-flags' }, flags.map(function (f) { return h('li', { text: f }); })) : h('div', { class: 'hint', text: 'No import flags.' })));
+    });
+    card.appendChild(list);
+    return card;
+  }
+  function referenceBlock(doc) {
+    var ex = doc.extracted && doc.extracted.extras;
+    if (!ex) return null;
+    var bits = [];
+    if (ex.description) bits.push('Description: ' + ex.description);
+    if (ex.materials && ex.materials.length) bits.push('Materials: ' + ex.materials.join('; '));
+    if (ex.contingency) bits.push('Contingency: ' + ex.contingency);
+    if (!bits.length) return null;
+    return h('div', { class: 'hint', text: 'Reference only, not copied into the OPORD. ' + bits.join(' ') });
   }
 
   function renderOverview(p) {
@@ -204,10 +270,11 @@
     var evCard = h('div', { class: 'card' }, h('h2', { text: 'Events in this OPORD' }),
       h('p', { class: 'hint', text: 'Turn off an event that is not happening this week (holiday, no BCL LLAB, etc). Its pages and its Weekly Hours row are removed from the Word file.' }));
     var row = h('div', { class: 'row' });
-    M.EVENT_DEFS.forEach(function (d) {
+    M.eventIds(week).forEach(function (id) {
+      var d = M.eventDef(id);
       var cb = h('input', { type: 'checkbox' });
-      cb.checked = week.events[d.id].enabled;
-      cb.addEventListener('change', function () { week.events[d.id].enabled = cb.checked; changed(); });
+      cb.checked = week.events[id].enabled;
+      cb.addEventListener('change', function () { week.events[id].enabled = cb.checked; changed(); });
       row.appendChild(h('label', { class: 'check' }, cb, d.day + ' ' + d.name));
     });
     evCard.appendChild(row);
@@ -217,8 +284,9 @@
 
     p.appendChild(h('div', { class: 'card' },
       h('h2', { text: 'Weekly CONOPS and PT Plan' }),
-      h('p', { class: 'hint', text: 'Upload slots are wired up. Automatic field mapping turns on once the S27 CONOPS and PT Plan templates are added to the app.' }),
+      h('p', { class: 'hint', text: 'Upload every CONOPS and PT plan for this week (typically 2-3 CONOPS and 2 PT plans). Files are parsed in the browser and fill the matching OPORD events. Adding a file does not wipe earlier imports.' }),
       h('div', { class: 'grid' }, dropzone('conops', 'Weekly CONOPS'), dropzone('ptplan', 'Weekly PT Plan'))));
+    p.appendChild(importListCard());
   }
 
   function dateAuto(label, key, autoKey, derived) {
@@ -241,7 +309,16 @@
     var status = h('div', { class: 'hint', text: weatherStatus });
     var src = h('span', { class: 'pill' });
     live(function () { src.textContent = 'Forecast source shown on the OPORD: ' + (week.meta.weatherSource || 'AccuWeather'); });
-    function weekDates() { var d = M.deriveDates(week.meta.mondayDate); return d ? [d.mon, d.tue, d.wed, d.thu] : []; }
+    function weekDates() {
+      var d = M.deriveDates(week.meta.mondayDate);
+      if (!d) return [];
+      var dates = [d.mon, d.tue, d.wed, d.thu, d.sun];
+      M.eventIds(week).forEach(function (id) {
+        var iso = M.eventDate(week, id);
+        if (iso && dates.indexOf(iso) < 0) dates.push(iso);
+      });
+      return dates;
+    }
     function afterApply(r, label) {
       var names = r.applied.map(function (id) { return M.eventDef(id).tab; });
       weatherStatus = label + ': filled ' + (names.length ? names.join(', ') : 'nothing') + (r.missing.length ? '. No forecast yet for: ' + r.missing.map(function (id) { return M.eventDef(id).tab; }).join(', ') : '.');
@@ -299,6 +376,7 @@
     var mission = h('div', { class: 'card' }, h('h2', { text: '1. Mission' }), h('div', { class: 'grid' }));
     var g = mission.lastChild;
     if (def.hasTopic) g.appendChild(textField('LLAB topic', ev, 'topic', { placeholder: 'e.g. the lesson name' }));
+    else if (def.kind === 'PT') g.appendChild(textField('PT topic (optional)', ev, 'topic', { optional: true, placeholder: 'e.g. the workout name' }));
     g.appendChild(textField('UOD (uniform)', ev, 'uod', { placeholder: def.kind === 'PT' ? 'PTG' : 'Warrior' }));
     g.appendChild(textField('Main location', ev, 'location', { placeholder: 'Building / room' }));
     g.appendChild(textField('Start (optional)', ev, 'start', { optional: true, placeholder: 'auto from rows', note: 'HHMM, e.g. 0605' }));
@@ -476,7 +554,7 @@
     var a = h('a', { href: URL.createObjectURL(new Blob([text], { type: type })), download: name });
     document.body.appendChild(a); a.click(); a.remove();
   }
-  function setWeek(w, msg) { week = w; activeTab = 'overview'; changed(); renderTabs(); renderPanel(); if (msg) toast(msg); }
+  function setWeek(w, msg) { week = w; importedDocs = []; lastImportedEvents = []; activeTab = 'overview'; changed(); renderTabs(); renderPanel(); if (msg) toast(msg); }
 
   function wire() {
     if (!$('btn-download') || !$('btn-sample') || !$('btn-new') || !$('btn-save') || !$('btn-load') || !$('file-draft') || !$('btn-theme')) return false;
@@ -512,6 +590,8 @@
   try {
     var saved = autosave.load();
     week = saved ? saved.week : M.createEmptyWeek();
+    importedDocs = saved && Array.isArray(saved.imports) ? saved.imports : [];
+    lastImportedEvents = importedDocs.map(function (d) { return d.assignedTo; }).filter(Boolean);
     restoredAt = saved ? saved.savedAt : null;
     if (!wire()) return;
     renderTabs();
@@ -521,6 +601,6 @@
       var statePill = h('div', { class: 'hint', id: 'save-state', text: restoredAt ? 'Restored your autosaved draft from ' + new Date(restoredAt).toLocaleString() : 'New draft - autosaves in this browser.' });
       foot.insertBefore(statePill, foot.firstChild);
     }
-    window.OPORD_APP = { getWeek: function () { return week; } };
+    window.OPORD_APP = { getWeek: function () { return week; }, getImports: function () { return importedDocs; } };
   } catch (e) { /* keep the static OPORD page visible */ }
 })();

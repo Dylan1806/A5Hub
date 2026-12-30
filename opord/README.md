@@ -22,7 +22,9 @@ Builds the weekly **AFROTC Detachment 250 Standard Practical Military Training O
 
 ## Weekly CONOPS and PT Plan importers
 
-Both upload slots already read `.docx` and `.xlsx` files locally (tables / sheets are parsed and summarized) and are wired to a plug-in registry in `js/importers.js`. Automatic field mapping switches on when the S27 CONOPS and PT Plan templates are added: register an importer with `OPORD.importers.registerImporter({ id, kind: 'conops' | 'ptplan', detect(parsed), map(parsed, week) })`, where `map` returns a `{ patch, notes }` that is merged into the week. Nothing else in the app changes.
+Upload several CONOPS and PT Plan `.docx` files for one week, either together or one after another. Each file is read in the browser and assigned from its weekday and type. A single LLAB on a day becomes one combined event such as Thursday LLAB; separate BC and BCL files become two events on that day; Wednesday or Saturday LLABs get their own dated events. LLAB events with no imported file are turned off, and you can turn them back on. Descriptions, materials, and contingency plans are shown in the app as reference and are not copied into the OPORD. If the Monday date is stale, imported CONOPS dates move the week; PT-only imports use the Spring 2027 week calendar, including the spring-break gap between TW 8 and TW 9. You can reassign or remove a file; adding a file does not wipe earlier imports. Unfilled template placeholders and instructional boilerplate are skipped and flagged. Excel `.xlsx` files can still be opened, but field mapping uses Word documents.
+
+`js/importers.js` parses the files. `js/source-import.js` extracts CONOPS / PT fields and registers the built-in importers. Extra importers can still be added with `OPORD.importers.registerImporter({ id, kind: 'conops' | 'ptplan', detect(parsed), map(parsed, week) })`.
 
 ## Deploy to GitHub Pages (standalone)
 
@@ -52,5 +54,6 @@ The privacy test also checks for real names. To enable that locally, put a priva
 | `js/docx-builder.js` | Fills the template (25 tables), clones/removes rows, clears highlights, writes the .docx |
 | `js/weather.js` | AccuWeather paste parser, NWS + Open-Meteo formatters and fetcher |
 | `js/importers.js` | CONOPS / PT Plan upload slots, docx/xlsx readers, importer registry, JSON drafts, autosave |
+| `js/source-import.js` | CONOPS and PT Plan field extraction, event assignment, and multi-file apply |
 | `js/app.js`, `index.html`, `css/styles.css` | The UI |
 | `js/vendor/jszip.min.js` | JSZip 3.10.2 (MIT / GPLv3 dual license), vendored - no CDN |

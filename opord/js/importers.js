@@ -1,17 +1,17 @@
 /*!
  * Det 250 SPMT OPORD Generator - importers, drafts and autosave.
  *
- * PLUG-IN POINT for the Weekly CONOPS and Weekly PT Plan. Today both upload slots only READ the file
- * (tables / sheets are parsed in the browser so nothing is uploaded anywhere) and show what was found.
- * Automatic field mapping activates when an importer is registered with registerImporter(), e.g.:
+ * Reads .docx / .xlsx locally (nothing is uploaded). Built-in S27 CONOPS and PT Plan
+ * mapping lives in js/source-import.js and registers itself with registerImporter().
+ * Extra importers can still be added with:
  *
  *   OPORD.importers.registerImporter({
- *     id: 's27-conops', kind: 'conops', label: 'S27 CONOPS template',
- *     detect: function (parsed) { return parsed.type === 'docx' && parsed.tables.length > 0 && ... },
- *     map: function (parsed, week) { return { patch: { events: { tue_llab: { topic: '...', exec: [...] } } }, notes: ['...'] }; }
+ *     id: 'custom', kind: 'conops', label: 'Custom CONOPS',
+ *     detect: function (parsed) { return parsed.type === 'docx' && parsed.tables.length > 0; },
+ *     map: function (parsed, week) { return { patch: { events: { tue_llab: { topic: '...' } } }, notes: ['...'] }; }
  *   });
  *
- * "patch" is deep-merged into the current week (arrays replace). Nothing else in the app needs to change.
+ * "patch" is deep-merged into the current week (arrays replace).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./opord-model.js'));
@@ -19,18 +19,104 @@
 })(typeof self !== 'undefined' ? self : this, function (M) {
   'use strict';
 
-  var STATUS_TEXT = 'Ready for S27 template \u2014 upload slots wired up; automatic field mapping will activate once S27 CONOPS & PT Plan templates are added';
+  var STATUS_TEXT = 'Upload CONOPS and PT Plan .docx files. You can select several at once or add them one after another; files stay in this browser.';
   var STORAGE_KEY = 'det250-opord-generator:draft:v1';
 
   /* ---------------- tiny XML text helpers ---------------- */
   function unesc(t) { return String(t).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, '&'); }
   function paraText(p) {
     var out = '';
-    p.replace(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>/g, function (m, t) { out += t !== undefined ? unesc(t) : (m === '<w:tab/>' ? '\t' : '\n'); return m; });
+    p.replace(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>/g, function (m, t) { out += t !== undefined ? unesc(t) : (m.indexOf('<w:tab') === 0 ? '\t' : '\n'); return m; });
     return out;
   }
+  function findOpen(xml, tag, from) {
+    var re = new RegExp('<w:' + tag + '(?:\\s[^>]*)?/?>', 'g');
+    re.lastIndex = from || 0;
+    var m;
+    while ((m = re.exec(xml))) {
+      if (/\/>$/.test(m[0])) continue; // self-closing empty element
+      return { index: m.index, length: m[0].length, raw: m[0] };
+    }
+    return null;
+  }
+  function findSelfClose(xml, tag, from) {
+    var re = new RegExp('<w:' + tag + '(?:\\s[^>]*)?/>', 'g');
+    re.lastIndex = from || 0;
+    var m = re.exec(xml);
+    return m ? { index: m.index, length: m[0].length } : null;
+  }
+  /** Extract top-level (non-nested) elements named w:tag, including tags that carry attributes. */
+  function extractElements(xml, tag) {
+    var out = [], i = 0, openNeedle = '<w:' + tag, close = '</w:' + tag + '>';
+    while (i < xml.length) {
+      var open = findOpen(xml, tag, i);
+      if (!open) break;
+      var depth = 1, pos = open.index + open.length;
+      while (depth > 0 && pos < xml.length) {
+        var nextOpen = findOpen(xml, tag, pos);
+        var nextClose = xml.indexOf(close, pos);
+        if (nextClose < 0) { pos = xml.length; break; }
+        if (nextOpen && nextOpen.index < nextClose) { depth++; pos = nextOpen.index + nextOpen.length; }
+        else { depth--; pos = nextClose + close.length; }
+      }
+      out.push(xml.slice(open.index, pos));
+      i = pos;
+    }
+    return out;
+  }
+  function innerXml(el, tag) {
+    var open = findOpen(el, tag, 0);
+    if (!open) return '';
+    var close = '</w:' + tag + '>';
+    var end = el.lastIndexOf(close);
+    return end > open.index ? el.slice(open.index + open.length, end) : '';
+  }
+  function cellPlainText(tc) {
+    var nested = extractElements(tc, 'tbl');
+    var body = tc;
+    nested.forEach(function (t) { body = body.replace(t, ''); });
+    var paras = extractElements(body, 'p').map(paraText).map(function (t) { return t.replace(/\s+$/g, ''); }).filter(function (t) { return t.trim(); });
+    nested.forEach(function (tbl) {
+      extractElements(innerXml(tbl, 'tbl') || tbl, 'tr').forEach(function (tr) {
+        extractElements(innerXml(tr, 'tr') || tr, 'tc').forEach(function (c) {
+          var t = cellPlainText(c);
+          if (t) paras.push(t);
+        });
+      });
+    });
+    return paras.join('\n').trim();
+  }
+  function vMergeState(tc) {
+    var m = /<w:vMerge\b([^>]*)\/?>/.exec(tc);
+    if (!m) return '';
+    var val = /w:val="([^"]+)"/.exec(m[1] || '');
+    return val ? val[1] : 'continue';
+  }
+  function gridSpan(tc) {
+    var m = /<w:gridSpan\b[^>]*w:val="(\d+)"/.exec(tc);
+    return m ? Math.max(1, +m[1]) : 1;
+  }
+  function parseTableXml(tblXml) {
+    var rowsXml = extractElements(innerXml(tblXml, 'tbl') || tblXml, 'tr');
+    var rows = [], prev = [];
+    rowsXml.forEach(function (tr) {
+      var cells = [], col = 0;
+      extractElements(innerXml(tr, 'tr') || tr, 'tc').forEach(function (tc) {
+        var text = cellPlainText(tc);
+        var merge = vMergeState(tc);
+        if ((merge === 'continue' || (merge && merge !== 'restart')) && !text && prev[col]) text = prev[col];
+        var span = gridSpan(tc);
+        cells.push(text);
+        for (var s = 1; s < span; s++) cells.push('');
+        col += span;
+      });
+      prev = cells.slice();
+      rows.push(cells);
+    });
+    return rows;
+  }
 
-  /** .docx bytes -> { type:'docx', paragraphs:[text], tables:[ [ [cellText,...], ... ] ] } (top-level body content only) */
+  /** .docx bytes -> { type:'docx', paragraphs:[text], tables:[ [ [cellText,...], ... ] ], text } */
   async function parseDocx(bytes, JSZip) {
     JSZip = JSZip || (typeof self !== 'undefined' ? self.JSZip : globalThis.JSZip);
     var zip = await JSZip.loadAsync(bytes);
@@ -38,20 +124,32 @@
     if (!f) throw new Error('Not a Word .docx file (no word/document.xml).');
     var xml = await f.async('string');
     var a = xml.indexOf('<w:body>'), b = xml.lastIndexOf('</w:body>');
-    var inner = xml.slice(a + 8, b), paragraphs = [], tables = [], m;
-    var re = /<w:tbl>[\s\S]*?<\/w:tbl>|<w:p>[\s\S]*?<\/w:p>/g;
-    while ((m = re.exec(inner))) {
-      if (m[0].indexOf('<w:tbl>') === 0) {
-        var rows = [], rr = /<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, r;
-        while ((r = rr.exec(m[0]))) {
-          var cells = [], cr = /<w:tc>[\s\S]*?<\/w:tc>/g, c;
-          while ((c = cr.exec(r[0]))) cells.push((c[0].match(/<w:p>[\s\S]*?<\/w:p>/g) || []).map(paraText).join('\n').trim());
-          rows.push(cells);
-        }
-        tables.push(rows);
-      } else { var t = paraText(m[0]).trim(); if (t) paragraphs.push(t); }
+    if (a < 0 || b < 0) throw new Error('Word file has no document body.');
+    var inner = xml.slice(a + 8, b), paragraphs = [], tables = [];
+    var i = 0;
+    while (i < inner.length) {
+      var nextTbl = findOpen(inner, 'tbl', i);
+      var nextP = findOpen(inner, 'p', i);
+      var emptyP = findSelfClose(inner, 'p', i);
+      if (emptyP && (!nextP || emptyP.index < nextP.index) && (!nextTbl || emptyP.index < nextTbl.index)) { i = emptyP.index + emptyP.length; continue; }
+      if (!nextTbl && !nextP) break;
+      var useTbl = nextTbl && (!nextP || nextTbl.index < nextP.index);
+      if (useTbl) {
+        var tbls = extractElements(inner.slice(nextTbl.index), 'tbl');
+        if (!tbls.length) break;
+        tables.push(parseTableXml(tbls[0]));
+        i = nextTbl.index + tbls[0].length;
+      } else {
+        var ps = extractElements(inner.slice(nextP.index), 'p');
+        if (!ps.length) break;
+        // skip paragraphs that belong to a later table only if a table starts first; here paragraph is first
+        var t = paraText(ps[0]).trim();
+        if (t) paragraphs.push(t);
+        i = nextP.index + ps[0].length;
+      }
     }
-    return { type: 'docx', paragraphs: paragraphs, tables: tables };
+    var text = paragraphs.concat(tables.map(function (rows) { return rows.map(function (r) { return r.join(' | '); }).join('\n'); })).join('\n');
+    return { type: 'docx', paragraphs: paragraphs, tables: tables, text: text };
   }
 
   function colIndex(ref) { var letters = /^[A-Z]+/i.exec(ref)[0].toUpperCase(), n = 0; for (var i = 0; i < letters.length; i++) n = n * 26 + letters.charCodeAt(i) - 64; return n - 1; }
@@ -130,7 +228,7 @@
   /** Try registered importers for this kind; apply the first match's patch to the week. */
   function runImporters(kind, parsed, week) {
     var cands = registry.filter(function (x) { return x.kind === kind; });
-    if (!cands.length) return { matched: false, applied: false, message: STATUS_TEXT, notes: [] };
+    if (!cands.length) return { matched: false, applied: false, message: 'No ' + kind.toUpperCase() + ' importer is registered.', notes: [] };
     for (var i = 0; i < cands.length; i++) {
       var imp = cands[i], ok = false;
       try { ok = imp.detect(parsed); } catch (e) { ok = false; }
@@ -139,7 +237,7 @@
       var merged = r.patch ? M.normalizeWeek(M.deepMerge(week, r.patch)) : week;
       return { matched: true, applied: !!r.patch, importer: imp.id, week: merged, notes: r.notes || [], message: 'Applied "' + (imp.label || imp.id) + '".' };
     }
-    return { matched: false, applied: false, message: 'This file did not match any registered ' + kind.toUpperCase() + ' format. ' + STATUS_TEXT, notes: [] };
+    return { matched: false, applied: false, message: 'This file did not match any registered ' + kind.toUpperCase() + ' format.', notes: [] };
   }
 
   /* ---------------- sample week / drafts / autosave ---------------- */
@@ -149,8 +247,8 @@
   function createAutosave(storage, key) {
     key = key || STORAGE_KEY;
     return {
-      save: function (week) { try { storage.setItem(key, JSON.stringify({ savedAt: new Date().toISOString(), week: week })); return true; } catch (e) { return false; } },
-      load: function () { try { var raw = storage.getItem(key); if (!raw) return null; var o = JSON.parse(raw); return { savedAt: o.savedAt, week: M.normalizeWeek(o.week) }; } catch (e) { return null; } },
+      save: function (week, extra) { try { storage.setItem(key, JSON.stringify({ savedAt: new Date().toISOString(), week: week, imports: extra && extra.imports ? extra.imports : undefined })); return true; } catch (e) { return false; } },
+      load: function () { try { var raw = storage.getItem(key); if (!raw) return null; var o = JSON.parse(raw); return { savedAt: o.savedAt, week: M.normalizeWeek(o.week), imports: Array.isArray(o.imports) ? o.imports : [] }; } catch (e) { return null; } },
       clear: function () { try { storage.removeItem(key); } catch (e) { /* ignore */ } }
     };
   }
