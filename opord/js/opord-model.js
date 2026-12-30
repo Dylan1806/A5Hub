@@ -280,6 +280,7 @@
     var t = label + ' - ' + def.day + ' ' + def.name;
     var topic = s(ev.topic);
     if (def.hasTopic && (!forRisk || def.topicInRisk)) t += ': ' + (topic || '[LLAB Topic]');
+    else if (def.kind === 'PT' && topic && !forRisk) t += ': ' + topic;
     return t;
   }
   /** {text, complete}: complete is false while the week number (or LLAB topic) is still a [placeholder]. */

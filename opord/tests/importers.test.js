@@ -5,7 +5,7 @@ const { JSZip, M, build } = require('./_helpers');
 const I = require('../js/importers.js');
 
 test('upload slots: status text, docx table reader (real OPORD), xlsx reader (synthetic workbook)', async () => {
-  assert.strictEqual(I.STATUS_TEXT, 'Ready for S27 template \u2014 upload slots wired up; automatic field mapping will activate once S27 CONOPS & PT Plan templates are added');
+  assert.match(I.STATUS_TEXT, /several at once|one after another/i);
   const docx = (await build(M.createDemoWeek())).data;
   const p = await I.parseDocx(docx, JSZip);
   assert.strictEqual(p.tables.length, 25);
@@ -28,17 +28,16 @@ test('upload slots: status text, docx table reader (real OPORD), xlsx reader (sy
   await assert.rejects(() => I.parseDocx(new Uint8Array([1, 2, 3]), JSZip));
 });
 
-test('importer registry: no importers yet -> status message; a registered importer patches the week', () => {
+test('importer registry: built-in S27 importers load with source-import; a custom importer can still patch the week', () => {
+  require('../js/source-import.js');
   const week = M.createDemoWeek();
   const parsed = { type: 'docx', paragraphs: [], tables: [[['Tue topic', 'Brand New Topic']]] };
-  let r = I.runImporters('conops', parsed, week);
-  assert.strictEqual(r.matched, false);
-  assert.strictEqual(r.message, I.STATUS_TEXT);
-  assert.deepStrictEqual(I.listImporters(), []);
+  assert.ok(I.listImporters('conops').some((x) => x.id === 's27-conops'));
+  assert.ok(I.listImporters('ptplan').some((x) => x.id === 's27-ptplan'));
   I.registerImporter({ id: 'test-conops', kind: 'conops', label: 'Test CONOPS',
-    detect: (p) => p.type === 'docx' && p.tables.length === 1,
+    detect: (p) => p.type === 'docx' && p.tables.length === 1 && p.tables[0][0][0] === 'Tue topic',
     map: (p) => ({ patch: { events: { tue_llab: { topic: p.tables[0][0][1] } } }, notes: ['Set the Tuesday topic.'] }) });
-  r = I.runImporters('conops', parsed, week);
+  const r = I.runImporters('conops', parsed, week);
   assert.strictEqual(r.matched, true);
   assert.strictEqual(r.week.events.tue_llab.topic, 'Brand New Topic');
   assert.strictEqual(r.week.events.tue_llab.exec.length, 5, 'rest of the week untouched');
