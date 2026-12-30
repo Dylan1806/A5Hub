@@ -581,7 +581,7 @@
       coldBanner.textContent = C.statusText(ev);
     });
     card.appendChild(coldBanner);
-    card.appendChild(areaField('Impact plan', ev, 'impactPlan', { rows: 5, onInput: scheduleColdSync }));
+    card.appendChild(areaField('Impact plan', ev, 'impactPlan', { rows: 10, onInput: scheduleColdSync }));
     card.appendChild(h('p', { class: 'hint', text: 'Tip: use the Weather box on the Overview tab to fill daily values and, when the hourly forecast is available, the start-hour temperature, wind, and feels-like. You can override the start-hour fields by hand.' }));
     return card;
   }
