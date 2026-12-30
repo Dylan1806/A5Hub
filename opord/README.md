@@ -11,10 +11,10 @@ Builds the weekly **AFROTC Detachment 250 Standard Practical Military Training O
 1. **Overview & Dates** - enter the Training Week number and the Monday date. Event dates, the CAO date and the OPORD date follow (CAO = Tuesday before the week, OPORD dated the Wednesday before; both can be overridden). Turn off any event that is not happening.
 2. **Weather** (Overview tab) - three ways to fill Mon-Thu:
    - **Open AccuWeather (Ames, IA)** opens the 10-day page; copy it, paste it into **Paste from AccuWeather**, click **Fill from pasted AccuWeather**. High/low, precip, winds and conditions land in the right events and the OPORD keeps "Source: AccuWeather".
-   - **Auto-Fill Live Ames Forecast** fetches the free, public **National Weather Service** forecast for Ames (42.0308, -93.6319) straight from your browser, falling back to **Open-Meteo**. The OPORD's source label switches to NWS / Open-Meteo so it stays truthful.
+   - **Auto-Fill Live Ames Forecast** fetches the free, public **National Weather Service** forecast for Ames (42.0308, -93.6319) straight from your browser, falling back to **Open-Meteo**. It also fills each event's start-hour temperature, wind, and feels-like from the hourly forecast (Open-Meteo apparent temperature, or NWS hourly with the wind-chill formula). The OPORD's source label switches to NWS / Open-Meteo so it stays truthful. Pasted AccuWeather text is a daily forecast, so enter feels-like at start by hand when the hourly value is missing.
    - Or type the values by hand.
    - *Why not live AccuWeather?* AccuWeather blocks direct browser fetches without a paid API key. The link + paste box gets you the same numbers in seconds.
-3. **Mon PT / Tue LLAB / Wed PT / Thu BC LLAB / Thu BCL LLAB** - mission details, Execution rows (add, duplicate, reorder, delete, or paste rows copied from Excel/Word), objectives, weather and Risk Management. Risk assessment is calculated from Severity x Probability with the DAFI 90-802 matrix, and one click adds standard hazard groups (Standard PT, Standard LLAB, Cold Weather / Ice, Indoor Gym PT, Outdoor Drill / Marching, GLP / Team Movement, Hot Weather).
+3. **Mon PT / Tue LLAB / Wed PT / Thu BC LLAB / Thu BCL LLAB** - mission details, Execution rows (add, duplicate, reorder, delete, or paste rows copied from Excel/Word), objectives, weather and Risk Management. Risk assessment is calculated from Severity x Probability with the DAFI 90-802 matrix. Each event starts with the standard PT or LLAB rows plus the single "Cold or freezing weather" row. You can still add, edit, or delete rows. Cold weather gear is decided only from the feels-like temperature at that event's start hour. Strictly below 20°F adds the fleece, hat, and gloves treatment. Strictly below 0°F replaces that with the parka or approved coat treatment. The daily high and low are not used.
 4. **Weekly Hours & Routing** - hours are calculated from each event's start/stop (or its timed Execution rows). Thursday counts the longer of BC / BCL LLAB because a cadet attends one. Over 6.0 hours needs a Det/CC justification; over 8.0 is blocked.
 5. **Download OPORD (.docx)** - file name `S27_TW#_SPMT_OPORD.docx`.
 
@@ -55,7 +55,7 @@ The privacy test also checks for real names. To enable that locally, put a priva
 | `js/weather.js` | AccuWeather paste parser, NWS + Open-Meteo formatters and fetcher |
 | `js/importers.js` | CONOPS / PT Plan upload slots, docx/xlsx readers, importer registry, JSON drafts, autosave |
 | `js/source-import.js` | CONOPS and PT Plan field extraction, event assignment, and multi-file apply |
-| `js/risk-auto.js` | Deterministic extra risk-preset groups from imported files |
+| `js/cold-weather.js` | Start-hour feels-like cold weather gear treatment |
 | `js/preview.js` | Live preview of the generated OPORD `.docx` |
 | `js/vendor/docx-preview.min.js` | Vendored docx-preview 0.3.7 (Apache-2.0) |
 | `js/app.js`, `index.html`, `css/styles.css` | The UI |

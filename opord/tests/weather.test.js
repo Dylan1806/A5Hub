@@ -114,3 +114,37 @@ test('applyForecast writes every enabled event by its own date and sets the sour
   assert.ok(W.ACCUWEATHER_URL.endsWith('/50010/daily-weather-forecast/333081'));
   assert.ok(/blocks direct browser fetches/.test(W.ACCUWEATHER_NOTE));
 });
+
+test('hourly start weather uses the start hour, not the daily low, and keeps a manual feels-like', () => {
+  const hourly = {
+    hourly: {
+      time: ['2027-01-25T05:00', '2027-01-25T06:00', '2027-01-25T07:00'],
+      temperature_2m: [12, 25, 27],
+      apparent_temperature: [4, 18, 22],
+      wind_speed_10m: [8, 4, 5],
+      wind_direction_10m: [180, 180, 200]
+    }
+  };
+  const byHour = W.formatOpenMeteoHourly(hourly);
+  assert.strictEqual(byHour['2027-01-25T06:00'].feels, '18');
+  assert.strictEqual(byHour['2027-01-25T06:00'].temp, '25');
+  assert.strictEqual(byHour['2027-01-25T05:00'].feels, '4');
+  const nws = W.formatNwsHourly({ properties: { periods: [
+    { startTime: '2027-01-25T06:00:00-06:00', temperature: 25, windSpeed: '4 mph', windDirection: 'S' }
+  ] } });
+  assert.strictEqual(nws['2027-01-25T06:00'].temp, '25');
+  assert.ok(Number(nws['2027-01-25T06:00'].feels) < 25, 'wind chill lowers the feels-like value');
+  const w = M.createDemoWeek();
+  w.events.mon_pt.start = '0605';
+  w.events.mon_pt.end = '0725';
+  w.events.mon_pt.weather.low = '4';
+  const r = W.applyHourlyForecast(w, byHour, 'Open-Meteo');
+  assert.ok(r.applied.includes('mon_pt'));
+  assert.strictEqual(w.events.mon_pt.weather.feelsLike, '18');
+  assert.strictEqual(w.events.mon_pt.weather.tempAtStart, '25');
+  w.events.mon_pt.weather.feelsLike = '21';
+  w.events.mon_pt.weather.feelsManual = true;
+  W.applyHourlyForecast(w, byHour, 'Open-Meteo');
+  assert.strictEqual(w.events.mon_pt.weather.feelsLike, '21');
+  assert.strictEqual(W.hourKey('2027-01-25', '0605'), '2027-01-25T06:00');
+});

@@ -191,46 +191,46 @@
     return { before: before, after: after, needsDetCc: needsDetCc, detCcInitials: initials };
   }
 
-  /** Reusable one-click Risk Management presets. "Groups" add several rows at once; every row is also available alone. */
-  var RISK_PRESETS = [
-    { id: 'pt_core', name: 'Standard PT (core hazards)', rows: [
-      riskRow('Dehydration', 'III', 'D', 'Cadets will have water bottles to participate', 'Low', 'Cadets have been issued detachment water bottles or bring their own'),
-      riskRow('Minor injuries: shoulders, knees, muscles, joints from exercises', 'IV', 'C', 'Short breaks let cadets keep or adjust proper form', 'Low', 'The PFO team puts short rest periods in the PT plan'),
-      riskRow('Minor injuries: slipping, tripping, falling', 'IV', 'D', 'Cadets warn others and clean up a dangerous spot when found', 'Low', 'The POCIC and participating cadets announce observed issues'),
-      riskRow('Inclement weather (travel to and from event)', 'III', 'D', 'Cadets who need rides to the event get one', 'Low', 'FLT/CCs communicate with their cadets to set up ride shares'),
-      riskRow('Cardiac issues', 'I', 'E', 'AED location briefed at check-in', 'Low', 'AED will be obtained if needed'),
-      riskRow('Severe weather (tornado, blizzard)', 'I', 'E', 'PT will be cancelled', 'Low', 'Cancellation sent through Teams, then a phone call from each FLT/CC; WG/CC notifies cadre')
-    ] },
-    { id: 'llab_core', name: 'Standard LLAB (core hazards)', rows: [
-      riskRow('Minor injuries: slipping, tripping, falling', 'IV', 'D', 'Trainers make cadets aware of inherent tripping risk during instruction', 'Low', 'Evaluators and POC outside the activity announce issues seen'),
-      riskRow('Inclement weather (travel to and from event)', 'III', 'D', 'Cadets who need rides to the event get one', 'Low', 'FLT/CCs set up ride shares; LLAB moves inside if needed'),
-      riskRow('Cardiac issues', 'I', 'E', 'AED location briefed at check-in', 'Low', 'AED will be obtained if needed'),
+  var STANDARD_IMPACT = 'In case of weather-related impacts or cancellations, determined by Wing Staff or Cadre, the WG/CC will ensure all cadets are notified ASAP of the mitigation plan or cancellation of SPMT.';
+  var COLD_ROW = riskRow('Cold or freezing weather', 'III', 'E', 'Cadets bring cold weather gear; event is inside', 'Low', 'Cadets told to bring cold weather gear or be sent home; location changes sent on Teams');
+  var PT_CORE = [
+    riskRow('Dehydration', 'III', 'D', 'Cadets will have water bottles to participate', 'Low', 'Cadets have been issued detachment water bottles or bring their own'),
+    riskRow('Minor injuries: shoulders, knees, muscles, joints from exercises', 'IV', 'C', 'Short breaks let cadets keep or adjust proper form', 'Low', 'The PFO team puts short rest periods in the PT plan'),
+    riskRow('Minor injuries: slipping, tripping, falling', 'IV', 'D', 'Cadets warn others and clean up a dangerous spot when found', 'Low', 'The POCIC and participating cadets announce observed issues'),
+    riskRow('Inclement weather (travel to and from event)', 'III', 'D', 'Cadets who need rides to the event get one', 'Low', 'FLT/CCs communicate with their cadets to set up ride shares'),
+    riskRow('Cardiac issues', 'I', 'E', 'AED is on the first floor across from the front desk', 'Low', 'AED will be obtained if needed'),
+    riskRow('Severe weather (tornado, blizzard)', 'I', 'E', 'PT will be cancelled', 'Low', 'Cancellation sent through Teams, then a phone call from each FLT/CC; WG/CC notifies cadre')
+  ];
+  function llabCore(def) {
+    var slip = 'Marching involves inherent tripping risk; trainers make cadets aware of it during instruction';
+    var method = 'FLT/CCs set up ride shares; LLAB is indoors';
+    var aed = 'AED is in the wingroom next to the cadet mailboxes';
+    if (def && def.id === 'thu_bc_llab') {
+      method = 'FLT/CCs set up ride shares; LLAB moves inside if needed';
+      aed = 'AED is in the 1st floor hallway';
+    } else if (def && (def.id === 'thu_bcl_llab' || def.audience === 'bcl')) {
+      method = 'FLT/CCs set up ride shares; outdoor portion moves inside if needed';
+      aed = 'AED is in the Armory';
+    }
+    return [
+      riskRow('Minor injuries: slipping, tripping, falling', 'IV', 'D', slip, 'Low', 'Evaluators and POC outside the activity announce issues seen'),
+      riskRow('Inclement weather (travel to and from event)', 'III', 'D', 'Cadets who need rides to the event get one', 'Low', method),
+      riskRow('Cardiac issues', 'I', 'E', aed, 'Low', 'AED will be obtained if needed'),
       riskRow('Severe weather (tornado, blizzard)', 'I', 'E', 'LLAB will be cancelled', 'Low', 'Cancellation sent through Teams, then a phone call from each FLT/CC; WG/CC notifies cadre')
-    ] },
-    { id: 'cold_ice', name: 'Cold Weather / Ice', rows: [
-      riskRow('Cold or freezing weather', 'III', 'E', 'Cadets bring cold weather gear; event is inside', 'Low', 'Cadets told to bring cold weather gear or be sent home; location changes sent on Teams'),
-      riskRow('Ice and snow on walkways and parking lots (travel and movement)', 'III', 'C', 'Cadets wear appropriate footwear, use cleared walkways, and take extra time to move', 'Low', 'FLT/CCs remind cadets on Teams; cadre check the main entrance before check-in'),
-      riskRow('Frostbite / cold-weather injuries (outdoor portions)', 'II', 'D', 'Outdoor time is limited and cadets wear the cold-weather uniform items allowed by the UOD', 'Low', 'Trainers and FLT/CCs watch for cold stress and move cadets inside if needed')
-    ] },
-    { id: 'indoor_gym', name: 'Indoor Gym PT', rows: [
-      riskRow('Slippery gym floor from sweat or moisture', 'IV', 'C', 'Cadets wipe up sweat and spills; wet areas are marked', 'Low', 'PFO team and cadets announce and clean up wet spots'),
-      riskRow('Collisions with other cadets or equipment in a tight space', 'III', 'D', 'Cadets keep spacing and the workout stations are set with clear lanes', 'Low', 'PFO team briefs spacing and watches transitions between stations'),
-      riskRow('Overexertion / exercise-related illness', 'II', 'D', 'Cadets may scale or stop an exercise and drink water as needed', 'Low', 'FLT/CCs and PFO team watch for cadets in distress; AED and first aid kit identified at the start')
-    ] },
-    { id: 'outdoor_drill', name: 'Outdoor Drill / Marching', rows: [
-      riskRow('Minor injuries: tripping or falling while marching', 'IV', 'D', 'Trainers brief the marching area and cadets keep proper intervals', 'Low', 'Evaluators and POC outside the activity announce issues seen'),
-      riskRow('Vehicle traffic when crossing roads or parking lots', 'I', 'E', 'Road guards are posted and the route avoids active traffic where possible', 'Low', 'Trainers confirm road guards and crossing procedures before movement'),
-      riskRow('Uneven or wet ground (grass, snow, ice) in the drill area', 'III', 'D', 'Drill area is checked before use; the activity moves to a dry or cleared surface if needed', 'Low', 'Trainers walk the area before cadets arrive and relocate if unsafe'),
-      riskRow('Cold or freezing weather (outdoor portions)', 'III', 'D', 'Cadets bring cold weather gear; outdoor time is limited', 'Low', 'Trainers watch for cold stress and move cadets inside if needed')
-    ] },
-    { id: 'glp_team', name: 'GLP / Team Movement', rows: [
-      riskRow('Minor injuries during team movement or physical tasks', 'IV', 'D', 'Trainers brief safe movement and set clear boundaries before each scenario', 'Low', 'Trainers and evaluators monitor teams and stop unsafe actions'),
-      riskRow('Collisions / crowding in hallways and rooms', 'IV', 'C', 'Cadets move at a walk and keep clear lanes during transitions', 'Low', 'FLT/CCs and trainers control transitions between rooms'),
-      riskRow('Stairs and doorways during movement between rooms', 'IV', 'D', 'Cadets use handrails and move at a walk', 'Low', 'Trainers brief the route and posted cadre watch stairwells')
-    ] },
-    { id: 'hot_humid', name: 'Hot Weather / Humidity', rows: [
-      riskRow('Heat illness (heat cramps, exhaustion)', 'II', 'D', 'Water breaks, shade, and scaled activity; cadets are briefed on symptoms', 'Low', 'FLT/CCs and trainers watch cadets for heat illness and use the heat category guidance')
-    ] }
+    ];
+  }
+  function standardRows(def) {
+    var rows = (def && def.kind === 'PT' ? PT_CORE : llabCore(def)).map(function (r) { var c = clone(r); c.origin = 'default'; c.group = def && def.kind === 'PT' ? 'pt_core' : 'llab_core'; return c; });
+    var cold = clone(COLD_ROW); cold.origin = 'default'; cold.group = 'cold'; cold.coldRole = 'standard';
+    rows.push(cold);
+    return rows;
+  }
+
+  /** Reusable one-click Risk Management presets. Every event starts with its core rows plus the standard cold row. */
+  var RISK_PRESETS = [
+    { id: 'pt_core', name: 'Standard PT (core hazards)', rows: PT_CORE },
+    { id: 'llab_core', name: 'Standard LLAB (core hazards)', rows: llabCore({ id: 'tue_llab' }) },
+    { id: 'cold', name: 'Cold or freezing weather', rows: [COLD_ROW] }
   ];
   function getPreset(id) { for (var i = 0; i < RISK_PRESETS.length; i++) if (RISK_PRESETS[i].id === id) return RISK_PRESETS[i]; return null; }
   /** Returns fresh copies of a preset's rows. */
@@ -287,15 +287,16 @@
       enabled: true, topic: '', uod: '', location: '', start: '', end: '',
       objectives: { gmc: '', poc: '', evaluator: '', notes: '' },
       exec: [], conducted: 'Indoors',
-      weather: { conditions: '', high: '', low: '', precip: '', winds: '' },
+      weather: { conditions: '', high: '', low: '', precip: '', winds: '', tempAtStart: '', windAtStart: '', feelsLike: '', feelsManual: false, tempManual: false, windManual: false, startWxSource: '' },
+      impactPlan: STANDARD_IMPACT,
+      coldApplied: null,
       risk: [], riskOverride: { overall: '', after: '', detCcInitials: '' }
     };
     if (withDefaults) {
       ev.uod = def.kind === 'PT' ? 'PTG' : 'Warrior';
       ev.exec = skeletonRows(def);
       if (def.kind === 'PT') { ev.objectives.gmc = '4.2'; ev.objectives.poc = '4.2'; ev.objectives.notes = PT_OBJ_NOTE; }
-      addPresetToEvent(ev, def.kind === 'PT' ? 'pt_core' : 'llab_core', 'default');
-      addPresetToEvent(ev, 'cold_ice', 'default');
+      ev.risk = standardRows(def);
     }
     return ev;
   }
@@ -439,6 +440,7 @@
       });
       need(tab, p + 'Indoors / Outdoors', ev.conducted);
       ['conditions', 'high', 'low', 'precip', 'winds'].forEach(function (k) { need(tab, p + 'Weather ' + k, ev.weather[k]); });
+      if (!s(ev.weather && ev.weather.feelsLike)) warnings.push(p + 'Feels like at start is unknown, so no cold-weather gear treatment was added. Enter the start-hour feels-like temperature.');
       if (!ev.risk.length) need(tab, p + 'At least one Risk Management row', '');
       ev.risk.forEach(function (r, i) {
         ['hazard', 'severity', 'prob', 'control', 'residual', 'method'].forEach(function (k) { need(tab, p + 'Risk row ' + (i + 1) + ' ' + k, r[k]); });
@@ -471,9 +473,75 @@
       var fresh = newEvent(def, false);
       w.events[id] = deepMerge(fresh, ev || {});
       ['exec', 'risk'].forEach(function (k) { if (!Array.isArray(w.events[id][k])) w.events[id][k] = []; });
+      migrateEventRisk(w.events[id], def);
+      if (!s(w.events[id].impactPlan)) w.events[id].impactPlan = STANDARD_IMPACT;
     });
     w.schema = SCHEMA;
     return w;
+  }
+
+  var INVENTED_HAZARDS = {
+    'Ice and snow on walkways and parking lots (travel and movement)': 1,
+    'Frostbite / cold-weather injuries (outdoor portions)': 1,
+    'Slippery gym floor from sweat or moisture': 1,
+    'Collisions with other cadets or equipment in a tight space': 1,
+    'Overexertion / exercise-related illness': 1,
+    'Minor injuries: tripping or falling while marching': 1,
+    'Vehicle traffic when crossing roads or parking lots': 1,
+    'Uneven or wet ground (grass, snow, ice) in the drill area': 1,
+    'Cold or freezing weather (outdoor portions)': 1,
+    'Minor injuries during team movement or physical tasks': 1,
+    'Collisions / crowding in hallways and rooms': 1,
+    'Stairs and doorways during movement between rooms': 1,
+    'Heat illness (heat cramps, exhaustion)': 1
+  };
+  var INVENTED_ROWS = [
+    riskRow('Ice and snow on walkways and parking lots (travel and movement)', 'III', 'C', 'Cadets wear appropriate footwear, use cleared walkways, and take extra time to move', 'Low', 'FLT/CCs remind cadets on Teams; cadre check the main entrance before check-in'),
+    riskRow('Frostbite / cold-weather injuries (outdoor portions)', 'II', 'D', 'Outdoor time is limited and cadets wear the cold-weather uniform items allowed by the UOD', 'Low', 'Trainers and FLT/CCs watch for cold stress and move cadets inside if needed'),
+    riskRow('Slippery gym floor from sweat or moisture', 'IV', 'C', 'Cadets wipe up sweat and spills; wet areas are marked', 'Low', 'PFO team and cadets announce and clean up wet spots'),
+    riskRow('Collisions with other cadets or equipment in a tight space', 'III', 'D', 'Cadets keep spacing and the workout stations are set with clear lanes', 'Low', 'PFO team briefs spacing and watches transitions between stations'),
+    riskRow('Overexertion / exercise-related illness', 'II', 'D', 'Cadets may scale or stop an exercise and drink water as needed', 'Low', 'FLT/CCs and PFO team watch for cadets in distress; AED and first aid kit identified at the start'),
+    riskRow('Minor injuries: tripping or falling while marching', 'IV', 'D', 'Trainers brief the marching area and cadets keep proper intervals', 'Low', 'Evaluators and POC outside the activity announce issues seen'),
+    riskRow('Vehicle traffic when crossing roads or parking lots', 'I', 'E', 'Road guards are posted and the route avoids active traffic where possible', 'Low', 'Trainers confirm road guards and crossing procedures before movement'),
+    riskRow('Uneven or wet ground (grass, snow, ice) in the drill area', 'III', 'D', 'Drill area is checked before use; the activity moves to a dry or cleared surface if needed', 'Low', 'Trainers walk the area before cadets arrive and relocate if unsafe'),
+    riskRow('Cold or freezing weather (outdoor portions)', 'III', 'D', 'Cadets bring cold weather gear; outdoor time is limited', 'Low', 'Trainers watch for cold stress and move cadets inside if needed'),
+    riskRow('Minor injuries during team movement or physical tasks', 'IV', 'D', 'Trainers brief safe movement and set clear boundaries before each scenario', 'Low', 'Trainers and evaluators monitor teams and stop unsafe actions'),
+    riskRow('Collisions / crowding in hallways and rooms', 'IV', 'C', 'Cadets move at a walk and keep clear lanes during transitions', 'Low', 'FLT/CCs and trainers control transitions between rooms'),
+    riskRow('Stairs and doorways during movement between rooms', 'IV', 'D', 'Cadets use handrails and move at a walk', 'Low', 'Trainers brief the route and posted cadre watch stairwells'),
+    riskRow('Heat illness (heat cramps, exhaustion)', 'II', 'D', 'Water breaks, shade, and scaled activity; cadets are briefed on symptoms', 'Low', 'FLT/CCs and trainers watch cadets for heat illness and use the heat category guidance')
+  ];
+  function rowSame(a, b) {
+    return s(a.hazard) === b.hazard && s(a.severity) === b.severity && s(a.prob) === b.prob && s(a.control) === b.control && s(a.residual) === b.residual && s(a.method) === b.method;
+  }
+  /** Drop unedited invented hazard rows from older drafts and restore drifted reference wording. */
+  function migrateEventRisk(ev, def) {
+    delete ev.riskAuto;
+    ev.risk = (ev.risk || []).filter(function (r) {
+      if (!INVENTED_HAZARDS[s(r.hazard)]) return true;
+      if (r.origin === 'user') return true;
+      return !INVENTED_ROWS.some(function (inv) { return rowSame(r, inv); });
+    });
+    var std = standardRows(def);
+    ev.risk.forEach(function (r) {
+      if (s(r.hazard) === 'Cardiac issues' && s(r.control) === 'AED location briefed at check-in') {
+        var cardiac = std.filter(function (x) { return x.hazard === 'Cardiac issues'; })[0];
+        if (cardiac) r.control = cardiac.control;
+      }
+      if (def.kind === 'LLAB' && s(r.hazard) === 'Minor injuries: slipping, tripping, falling' && s(r.control) === 'Trainers make cadets aware of inherent tripping risk during instruction') {
+        r.control = 'Marching involves inherent tripping risk; trainers make cadets aware of it during instruction';
+      }
+      if (s(r.hazard) === 'Inclement weather (travel to and from event)') {
+        var inc = std.filter(function (x) { return x.hazard.indexOf('Inclement weather') === 0; })[0];
+        if (inc && s(r.method) === 'FLT/CCs set up ride shares; LLAB moves inside if needed' && inc.method !== r.method) r.method = inc.method;
+      }
+      if (s(r.hazard) === 'Cold or freezing weather' && !r.coldRole) r.coldRole = 'standard';
+    });
+    var dismissed = ev.riskDismissed || [];
+    var hasCold = ev.risk.some(function (r) { return /^Cold or freezing weather/i.test(s(r.hazard)) || /^Cold\/Freezing weather/i.test(s(r.hazard)); });
+    if (!hasCold && ev.risk.length && dismissed.indexOf('Cold or freezing weather') < 0) {
+      var cold = clone(COLD_ROW); cold.origin = 'default'; cold.group = 'cold'; cold.coldRole = 'standard';
+      ev.risk.push(cold);
+    }
   }
   function exportJSON(week) { return JSON.stringify({ app: 'det250-opord-generator', schema: SCHEMA, savedAt: new Date().toISOString(), week: week }, null, 2); }
   function importJSON(text) {
@@ -493,6 +561,7 @@
   /* Synthetic demo week (placeholder names only - safe for a public repo) */
   /* ------------------------------------------------------------------ */
   function createDemoWeek() {
+    function MDEF(id) { return eventDef(id); }
     var w = createEmptyWeek({ defaults: false });
     w.meta.trainingWeek = '2';
     w.meta.mondayDate = '2027-01-25';
@@ -508,7 +577,7 @@
       execRow('ALL', 'Warm-Ups, Workout, and Stretching', 'Main Gym', '0610-0720', 'PFO team')
     ];
     mon.weather = wx('Mostly Sunny', '31\u00B0', '18\u00B0', '5%', 'NW 8 mph');
-    addPresetToEvent(mon, 'pt_core'); addPresetToEvent(mon, 'cold_ice'); addPresetToEvent(mon, 'indoor_gym');
+    mon.risk = standardRows(MDEF('mon_pt'));
 
     var tue = E.tue_llab;
     tue.topic = 'Sample Drill and Ceremonies Practice';
@@ -522,7 +591,7 @@
       execRow('ALL', 'Wing Hotwash and Announcements', 'Sample Hall 100', '0740-0800', 'POCIC')
     ];
     tue.weather = wx('Light Snow', '27\u00B0', '14\u00B0', '60%', 'N 12 mph');
-    addPresetToEvent(tue, 'llab_core'); addPresetToEvent(tue, 'cold_ice'); addPresetToEvent(tue, 'glp_team');
+    tue.risk = standardRows(MDEF('tue_llab'));
 
     var wed = E.wed_pt;
     wed.uod = 'PTG'; wed.location = 'Outdoor Track and Field House'; wed.conducted = 'Indoors/Outdoors';
@@ -535,7 +604,7 @@
       execRow('ALL', 'Stretching & Announcements', 'Field House', '0710-0720', 'PFO team')
     ];
     wed.weather = wx('Partly Cloudy', '35\u00B0', '22\u00B0', '10%', 'W 6 mph');
-    addPresetToEvent(wed, 'pt_core'); addPresetToEvent(wed, 'cold_ice');
+    wed.risk = standardRows(MDEF('wed_pt'));
 
     var bc = E.thu_bc_llab;
     bc.topic = 'Sample Debrief Practice';
@@ -548,7 +617,7 @@
       execRow('BC, Trainers', 'Wing Debrief and Announcements', 'Sample Hall 100', '0720-0730', 'POCIC')
     ];
     bc.weather = wx('Cloudy', '29\u00B0', '17\u00B0', '20%', 'NW 10 mph');
-    addPresetToEvent(bc, 'llab_core'); addPresetToEvent(bc, 'cold_ice');
+    bc.risk = standardRows(MDEF('thu_bc_llab'));
 
     var bcl = E.thu_bcl_llab;
     bcl.topic = 'Sample Field Training Prep';
@@ -565,7 +634,7 @@
       execRow('BCL, Trainers', 'Dismissal', 'Sample Armory', '0730-0735', 'FLT/CCs')
     ];
     bcl.weather = wx('Cloudy', '29\u00B0', '17\u00B0', '20%', 'NW 10 mph');
-    addPresetToEvent(bcl, 'llab_core'); addPresetToEvent(bcl, 'cold_ice'); addPresetToEvent(bcl, 'outdoor_drill');
+    bcl.risk = standardRows(MDEF('thu_bcl_llab'));
     // Make the demo's Thursday BCL event end a little later than BC to exercise the combined Thursday row.
     bcl.end = '0735'; bcl.start = '0605';
     return w;
@@ -575,6 +644,7 @@
     SCHEMA: SCHEMA, EVENT_DEFS: EVENT_DEFS, EVENT_IDS: EVENT_IDS, eventDef: eventDef, eventIds: eventIds, makeEventDef: makeEventDef, ensureEvent: ensureEvent, rememberDef: rememberDef,
     RISK_LEVELS: RISK_LEVELS, SEVERITIES: SEVERITIES, PROBABILITIES: PROBABILITIES, MATRIX: MATRIX,
     RISK_PRESETS: RISK_PRESETS, getPreset: getPreset, presetRows: presetRows, allPresetHazards: allPresetHazards, addPresetToEvent: addPresetToEvent, presetRowMatches: presetRowMatches,
+    STANDARD_IMPACT: STANDARD_IMPACT, COLD_ROW: COLD_ROW, standardRows: standardRows, migrateEventRisk: migrateEventRisk,
     riskAssess: riskAssess, maxRisk: maxRisk, overallRisk: overallRisk,
     parseISO: parseISO, addDays: addDays, weekdayIndex: weekdayIndex, formatDate: formatDate, formatShortDate: formatShortDate,
     deriveDates: deriveDates, eventDate: eventDate, caoDate: caoDate, opordDate: opordDate, weekRangeLabel: weekRangeLabel,

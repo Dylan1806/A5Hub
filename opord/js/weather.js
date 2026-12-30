@@ -16,6 +16,9 @@
   var OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast?latitude=' + AMES.lat + '&longitude=' + AMES.lon +
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant' +
     '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FChicago&forecast_days=16';
+  var OPEN_METEO_HOURLY_URL = 'https://api.open-meteo.com/v1/forecast?latitude=' + AMES.lat + '&longitude=' + AMES.lon +
+    '&hourly=temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m' +
+    '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FChicago&forecast_days=16';
   var ACCUWEATHER_NOTE = 'AccuWeather blocks direct browser fetches without a paid API key, so live auto-fill uses the free National Weather Service forecast for Ames, IA. Use the AccuWeather link + paste box to match AccuWeather word-for-word in seconds.';
 
   /* ---------------- shared helpers ---------------- */
@@ -196,6 +199,117 @@
     return out;
   }
 
+  /** NWS wind chill, Fahrenheit. Used only when the hourly product has no feels-like value. */
+  function windChillF(tempF, windMph) {
+    if (tempF === null || tempF === undefined || isNaN(tempF)) return null;
+    if (windMph === null || windMph === undefined || isNaN(windMph) || tempF > 50 || windMph <= 3) return tempF;
+    var v = Math.pow(windMph, 0.16);
+    return 35.74 + 0.6215 * tempF - 35.75 * v + 0.4275 * tempF * v;
+  }
+  function windMph(text) {
+    var nums = String(text || '').match(/\d+/g);
+    if (!nums) return null;
+    return Math.max.apply(null, nums.map(Number));
+  }
+  function hourKey(isoDate, hhmm) {
+    var t = M.normTime(hhmm);
+    if (!isoDate || !t) return '';
+    return isoDate + 'T' + t.slice(0, 2) + ':00';
+  }
+  function formatOpenMeteoHourly(json) {
+    var h = json && json.hourly, byHour = {};
+    if (!h || !h.time) return byHour;
+    h.time.forEach(function (stamp, i) {
+      var key = String(stamp).slice(0, 13) + ':00';
+      var temp = h.temperature_2m ? h.temperature_2m[i] : null;
+      var feels = h.apparent_temperature ? h.apparent_temperature[i] : null;
+      var spd = h.wind_speed_10m ? h.wind_speed_10m[i] : null;
+      var dir = h.wind_direction_10m ? h.wind_direction_10m[i] : null;
+      if (feels === null || feels === undefined) return;
+      byHour[key] = {
+        temp: temp === null || temp === undefined ? '' : String(Math.round(temp)),
+        feels: String(Math.round(feels)),
+        wind: ((compass(dir) + ' ' + (spd === null || spd === undefined ? '' : Math.round(spd) + ' mph')).trim()),
+        source: 'Open-Meteo'
+      };
+    });
+    return byHour;
+  }
+  function formatNwsHourly(json) {
+    var periods = (json && json.properties && json.properties.periods) || [];
+    var byHour = {};
+    periods.forEach(function (p) {
+      var start = String(p.startTime || '');
+      var key = start.slice(0, 13) + ':00';
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(key)) return;
+      var temp = typeof p.temperature === 'number' ? p.temperature : parseFloat(p.temperature);
+      if (isNaN(temp)) return;
+      var mph = windMph(p.windSpeed);
+      var feels = windChillF(temp, mph);
+      byHour[key] = {
+        temp: String(Math.round(temp)),
+        feels: String(Math.round(feels)),
+        wind: ((p.windDirection ? p.windDirection + ' ' : '') + (mph === null ? '' : mph + ' mph')).trim(),
+        source: 'NWS'
+      };
+    });
+    return byHour;
+  }
+
+  /** Hourly Ames forecast for the event start hour. Open-Meteo apparent temperature first, then NWS hourly with wind chill. */
+  async function fetchAmesHourly(opts) {
+    opts = opts || {};
+    var f = opts.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+    if (!f) throw new Error('fetch is not available in this browser.');
+    var out = { byHour: {}, source: '', errors: [] };
+    async function getJson(url, headers) {
+      var res = await f(url, { headers: headers || { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' from ' + url.split('?')[0]);
+      return res.json();
+    }
+    try {
+      out.byHour = formatOpenMeteoHourly(await getJson(OPEN_METEO_HOURLY_URL));
+      if (Object.keys(out.byHour).length) out.source = 'Open-Meteo';
+    } catch (e) { out.errors.push('Open-Meteo hourly: ' + (e && e.message ? e.message : e)); }
+    if (!Object.keys(out.byHour).length) {
+      try {
+        var pts = await getJson(NWS_POINTS_URL, { Accept: 'application/geo+json, application/json' });
+        var hourlyUrl = pts.properties && pts.properties.forecastHourly;
+        if (!hourlyUrl) throw new Error('NWS points response had no hourly forecast.');
+        out.byHour = formatNwsHourly(await getJson(hourlyUrl, { Accept: 'application/geo+json, application/json' }));
+        if (Object.keys(out.byHour).length) out.source = 'NWS';
+      } catch (e) { out.errors.push('NWS hourly: ' + (e && e.message ? e.message : e)); }
+    }
+    return out;
+  }
+
+  /** Fill start-hour temp, wind, and feels-like from a cached hourly map. Manual overrides are kept. */
+  function applyHourlyForecast(week, byHour, sourceLabel) {
+    var applied = [], missing = [];
+    byHour = byHour || {};
+    M.eventIds(week).forEach(function (id) {
+      var ev = week.events[id];
+      if (!ev || !ev.enabled) return;
+      var times = M.effectiveTimes(ev);
+      var key = hourKey(M.eventDate(week, id), times && times.start);
+      var slot = key && byHour[key];
+      if (!slot) { missing.push(id); return; }
+      if (!ev.weather.tempManual && slot.temp) ev.weather.tempAtStart = slot.temp;
+      if (!ev.weather.windManual && slot.wind) ev.weather.windAtStart = slot.wind;
+      if (!ev.weather.feelsManual && slot.feels) ev.weather.feelsLike = slot.feels;
+      ev.weather.startWxSource = sourceLabel || slot.source || '';
+      applied.push(id);
+    });
+    week.meta.hourly = { source: sourceLabel || '', byHour: byHour };
+    return { applied: applied, missing: missing };
+  }
+  /** Re-read cached hourly values after a date or start-time change. */
+  function refreshStartWeather(week) {
+    var cache = week.meta && week.meta.hourly;
+    if (!cache || !cache.byHour) return { applied: [], missing: [] };
+    return applyHourlyForecast(week, cache.byHour, cache.source);
+  }
+
   /** Copy a {ISO:fields} forecast onto every enabled event by event date. Returns {applied:[ids], missing:[ids]}. */
   function applyForecast(week, byDate, sourceLabel) {
     var applied = [], missing = [];
@@ -212,8 +326,10 @@
   }
 
   return {
-    AMES: AMES, ACCUWEATHER_URL: ACCUWEATHER_URL, ACCUWEATHER_SEARCH_URL: ACCUWEATHER_SEARCH_URL, NWS_POINTS_URL: NWS_POINTS_URL, OPEN_METEO_URL: OPEN_METEO_URL, ACCUWEATHER_NOTE: ACCUWEATHER_NOTE,
+    AMES: AMES, ACCUWEATHER_URL: ACCUWEATHER_URL, ACCUWEATHER_SEARCH_URL: ACCUWEATHER_SEARCH_URL, NWS_POINTS_URL: NWS_POINTS_URL, OPEN_METEO_URL: OPEN_METEO_URL, OPEN_METEO_HOURLY_URL: OPEN_METEO_HOURLY_URL, ACCUWEATHER_NOTE: ACCUWEATHER_NOTE,
     parseAccuWeatherPaste: parseAccuWeatherPaste, formatNwsForecast: formatNwsForecast, formatOpenMeteo: formatOpenMeteo,
-    fetchAmesForecast: fetchAmesForecast, applyForecast: applyForecast, compass: compass, wmoText: wmoText
+    fetchAmesForecast: fetchAmesForecast, applyForecast: applyForecast, compass: compass, wmoText: wmoText,
+    windChillF: windChillF, hourKey: hourKey, formatOpenMeteoHourly: formatOpenMeteoHourly, formatNwsHourly: formatNwsHourly,
+    fetchAmesHourly: fetchAmesHourly, applyHourlyForecast: applyHourlyForecast, refreshStartWeather: refreshStartWeather
   };
 });

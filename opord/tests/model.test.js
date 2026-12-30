@@ -102,9 +102,18 @@ test('DAFI 90-802 risk matrix matches the template table cell for cell', () => {
 });
 
 test('risk presets are well-formed, dedupe on add, and drive the overall risk', () => {
-  assert.ok(M.RISK_PRESETS.length >= 6);
+  assert.strictEqual(M.RISK_PRESETS.length, 3);
   const names = M.RISK_PRESETS.map((p) => p.name).join('|');
-  for (const need of ['Cold Weather / Ice', 'Indoor Gym PT', 'Outdoor Drill / Marching', 'GLP / Team Movement']) assert.ok(names.includes(need), need);
+  for (const need of ['Standard PT', 'Standard LLAB', 'Cold or freezing weather']) assert.ok(names.includes(need), need);
+  assert.ok(!/Indoor Gym|Outdoor Drill|GLP|Hot Weather|Ice/.test(names));
+  const fresh = M.createEmptyWeek();
+  assert.strictEqual(fresh.events.mon_pt.risk.length, 7);
+  assert.strictEqual(fresh.events.tue_llab.risk.length, 5);
+  assert.strictEqual(fresh.events.mon_pt.risk[4].control, 'AED is on the first floor across from the front desk');
+  assert.strictEqual(fresh.events.tue_llab.risk[1].method, 'FLT/CCs set up ride shares; LLAB is indoors');
+  assert.strictEqual(fresh.events.mon_pt.risk[6].hazard, 'Cold or freezing weather');
+  assert.strictEqual(fresh.events.mon_pt.risk[6].severity, 'III');
+  assert.strictEqual(fresh.events.mon_pt.risk[6].prob, 'E');
   for (const p of M.RISK_PRESETS) for (const r of p.rows) {
     assert.ok(r.hazard && r.control && r.method, p.id + ' row text');
     assert.ok(M.SEVERITIES.includes(r.severity) && M.PROBABILITIES.includes(r.prob), p.id + ' sev/prob');
@@ -112,8 +121,9 @@ test('risk presets are well-formed, dedupe on add, and drive the overall risk', 
     assert.ok(M.RISK_LEVELS.indexOf(r.residual) <= M.RISK_LEVELS.indexOf(M.riskAssess(r.severity, r.prob)), p.id + ': residual never above initial: ' + r.hazard);
   }
   const ev = M.newEvent(M.eventDef('mon_pt'), false);
-  assert.strictEqual(M.addPresetToEvent(ev, 'cold_ice'), 3);
-  assert.strictEqual(M.addPresetToEvent(ev, 'cold_ice'), 0, 'no duplicates');
+  assert.strictEqual(M.addPresetToEvent(ev, 'pt_core'), 6);
+  assert.strictEqual(M.addPresetToEvent(ev, 'cold'), 1);
+  assert.strictEqual(M.addPresetToEvent(ev, 'cold'), 0, 'no duplicates');
   const o = M.overallRisk(ev);
   assert.strictEqual(o.before, 'Medium');
   assert.strictEqual(o.after, 'Low');
@@ -124,7 +134,15 @@ test('risk presets are well-formed, dedupe on add, and drive the overall risk', 
   assert.strictEqual(o2.after, 'Medium');
   assert.strictEqual(o2.needsDetCc, true);
   assert.strictEqual(o2.detCcInitials, '________');
-  assert.ok(M.allPresetHazards().length >= 10);
+  assert.ok(M.allPresetHazards().length >= 7);
+  const old = M.createEmptyWeek();
+  old.events.mon_pt.risk.push(M.riskRow('Slippery gym floor from sweat or moisture', 'IV', 'C', 'Cadets wipe up sweat and spills; wet areas are marked', 'Low', 'PFO team and cadets announce and clean up wet spots'));
+  old.events.mon_pt.risk[4].control = 'AED location briefed at check-in';
+  old.events.tue_llab.risk[1].method = 'FLT/CCs set up ride shares; LLAB moves inside if needed';
+  const migrated = M.normalizeWeek(old);
+  assert.ok(!migrated.events.mon_pt.risk.some((r) => /Slippery gym floor/.test(r.hazard)));
+  assert.strictEqual(migrated.events.mon_pt.risk[4].control, 'AED is on the first floor across from the front desk');
+  assert.strictEqual(migrated.events.tue_llab.risk[1].method, 'FLT/CCs set up ride shares; LLAB is indoors');
 });
 
 test('titles: week label, topic rules (Thursday risk page omits the topic, Tuesday keeps it)', () => {
