@@ -40,11 +40,21 @@
     var n = parseFloat(String((ev.weather && ev.weather.low) || '').replace(/[^\d.-]/g, ''));
     return isNaN(n) ? null : n;
   }
+  function outdoorPlace(text) {
+    var t = lower(text).replace(/field house|fieldhouse|field training/g, ' ');
+    if (/\boutside\b/.test(t)) return true;
+    return /\boutdoors?\b|\btrack\b|\bcampus\b|campanile|drill field|drill pad|south lawn|\bquad\b|\bflagpole\b|\bfield\b|parking lot|land nav|campus marching|reveille/.test(t);
+  }
   function outdoors(ev) {
-    return /outdoor/i.test(ev.conducted || '');
+    if (/outdoor/i.test(ev.conducted || '')) return true;
+    if (outdoorPlace(ev.topic) || outdoorPlace(ev.location)) return true;
+    return (ev.exec || []).some(function (r) { return outdoorPlace(r.location) || outdoorPlace(r.activity); });
   }
   function indoorOnly(ev) {
-    return /^indoors$/i.test(s(ev.conducted));
+    return /^indoors$/i.test(s(ev.conducted)) && !outdoors(ev);
+  }
+  function dismissed(ev, hazard) {
+    return (ev.riskDismissed || []).indexOf(hazard) >= 0;
   }
 
   function decide(week, id, extracted) {
@@ -56,24 +66,25 @@
     var reasons = [];
     var groups = [];
 
-    if (def.kind === 'PT' && indoorOnly(ev) && /gym|rec|field house|fitness|lied/i.test(ev.location + ' ' + sched)) {
+    if (def.kind === 'PT' && indoorOnly(ev) && /\bgym\b|\brec\b|field house|fieldhouse|fitness|\blied\b/i.test(ev.location + ' ' + sched)) {
       groups.push('indoor_gym');
       reasons.push({ group: 'indoor_gym', reason: 'Indoor PT at ' + (ev.location || 'a gym') + '.' });
     }
 
-    var drillTitle = /\b(d\s*&\s*c|drill|marching|reveille)\b/i.test(title);
+    var drillTitle = /\b(d\s*&\s*c|drill|marching|reveille|campus marching)\b/i.test(title);
     var drillActs = countMatches(sched, /\b(drill|marching|reveille|flight drill)\b/g);
     var incidentalMarch = countMatches(desc, /\bmarching\b/g) <= 1 && !drillTitle && drillActs === 0;
     if (def.kind === 'LLAB' && outdoors(ev) && (drillTitle || drillActs >= 2) && !incidentalMarch) {
       groups.push('outdoor_drill');
-      reasons.push({ group: 'outdoor_drill', reason: drillTitle ? 'LLAB title is drill or marching and the event is outdoors.' : 'Schedule has repeated drill or marching activities outdoors.' });
+      reasons.push({ group: 'outdoor_drill', reason: drillTitle ? 'LLAB title is drill, marching, or reveille and the event is outdoors.' : 'Schedule has repeated drill or marching activities outdoors.' });
     }
 
-    var glpTitle = /\bglp\b|\bwargam|\bscenario\b|team movement/i.test(title);
+    var glpTitle = /\bglp\b|\bwargam|\bscenario\b|team movement|\bfde\b|\bexped(?:itionary)?\b|exped skills|land nav/i.test(title);
+    var oriField = /\boris?\b/i.test(title) && outdoors(ev);
     var glpActs = countMatches(sched + ' ' + desc, /\bglp\b|\bscenario\b|team movement/g);
-    if (def.kind === 'LLAB' && (glpTitle || glpActs >= 2)) {
+    if (def.kind === 'LLAB' && (glpTitle || oriField || glpActs >= 2)) {
       groups.push('glp_team');
-      reasons.push({ group: 'glp_team', reason: glpTitle ? 'LLAB title is a GLP, wargame, or team scenario.' : 'Schedule or description repeatedly describes GLP or team movement.' });
+      reasons.push({ group: 'glp_team', reason: glpTitle || oriField ? 'LLAB title is a GLP, field exercise, land navigation, or outdoor ORI-style event.' : 'Schedule or description repeatedly describes GLP or team movement.' });
     }
 
     var month = monthOf(week, id);
@@ -131,7 +142,7 @@
       (ev.risk || []).forEach(function (r) { have[s(r.hazard).toLowerCase()] = 1; });
       M.presetRows('cold_ice').forEach(function (r) {
         if (decision.dropFrostbite && /frostbite/i.test(r.hazard)) return;
-        if (have[r.hazard.toLowerCase()]) return;
+        if (have[r.hazard.toLowerCase()] || dismissed(ev, r.hazard)) return;
         r.origin = 'auto';
         r.group = 'cold_ice';
         ev.risk.push(r);
@@ -139,7 +150,13 @@
     }
 
     decision.groups.forEach(function (g) {
-      M.addPresetToEvent(ev, g, 'auto');
+      M.presetRows(g).forEach(function (r) {
+        if (dismissed(ev, r.hazard)) return;
+        if ((ev.risk || []).some(function (x) { return s(x.hazard).toLowerCase() === r.hazard.toLowerCase(); })) return;
+        r.origin = 'auto';
+        r.group = g;
+        ev.risk.push(r);
+      });
     });
     ev.riskAuto = decision.reasons.filter(function (r) {
       return r.group === 'cold_ice' || wanted[r.group];
@@ -154,7 +171,7 @@
     });
     M.eventIds(week).forEach(function (id) {
       if (!week.events[id] || !week.events[id].enabled) return;
-      if (byEvent[id]) syncEvent(week, id, byEvent[id]);
+      if (byEvent[id] || week.events[id].riskAuto) syncEvent(week, id, byEvent[id]);
       else if (week.events[id].riskAuto) {
         // File removed or reassigned away: drop unedited auto extras, keep user rows.
         ['indoor_gym', 'outdoor_drill', 'glp_team', 'hot_humid'].forEach(function (g) { removeAutoGroup(week.events[id], g); });
@@ -164,5 +181,11 @@
     return week;
   }
 
-  return { decide: decide, syncEvent: syncEvent, syncWeek: syncWeek, rowEdited: rowEdited };
+  function dismissRow(ev, row) {
+    if (!ev || !row || !s(row.hazard)) return;
+    ev.riskDismissed = ev.riskDismissed || [];
+    if (ev.riskDismissed.indexOf(row.hazard) < 0) ev.riskDismissed.push(row.hazard);
+  }
+
+  return { decide: decide, syncEvent: syncEvent, syncWeek: syncWeek, rowEdited: rowEdited, dismissRow: dismissRow, outdoorPlace: outdoorPlace };
 });

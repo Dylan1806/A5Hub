@@ -42,7 +42,9 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 a.btn { text-decoration: none; display: inline-block; }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 46vw); gap: 18px; max-width: 1800px; margin: 18px auto; padding: 0 18px; align-items: start; }
-@media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } .side.preview-collapsed .preview-pane { display: none; } }
+.side.preview-collapsed .preview-pane { display: none; }
+.layout.preview-collapsed { grid-template-columns: minmax(0, 1fr) 280px; }
+@media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } }
 
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 13px; border-radius: 999px; cursor: pointer; font: inherit; display: inline-flex; gap: 6px; align-items: center; }
@@ -76,7 +78,14 @@ table.edit { width: 100%; border-collapse: collapse; min-width: 720px; }
 table.edit th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 6px; }
 table.edit td { padding: 3px 4px; vertical-align: top; }
 table.edit td.act { white-space: nowrap; }
-table.risk { min-width: 1020px; }
+table.risk { min-width: 0; }
+@media (max-width: 1500px) {
+  table.risk, table.risk thead, table.risk tbody, table.risk tr, table.risk td { display: block; width: 100%; }
+  table.risk thead { display: none; }
+  table.risk tr { border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+  table.risk td { min-width: 0 !important; }
+  table.risk td.act { white-space: normal; }
+}
 .assess { padding-top: 9px !important; text-align: center; }
 
 .banner { border-radius: 10px; padding: 10px 12px; font-size: 14px; border: 1px solid var(--line); }

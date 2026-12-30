@@ -3,8 +3,31 @@
  */
 (function () {
   'use strict';
-  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers || !OPORD.sources || !OPORD.preview) return;
-  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers, S = OPORD.sources, P = OPORD.preview;
+  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers || !OPORD.sources || !OPORD.preview || !OPORD.riskAuto) return;
+  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers, S = OPORD.sources, P = OPORD.preview, RA = OPORD.riskAuto;
+  var riskTimer = null;
+  function resyncRisk(rerender) {
+    RA.syncWeek(week, importedDocs);
+    if (rerender) renderPanel();
+    else { renderSide(); schedulePreview(false); }
+  }
+  function scheduleRiskSync() {
+    clearTimeout(riskTimer);
+    riskTimer = setTimeout(function () {
+      var active = document.activeElement;
+      var marker = active && active.getAttribute && (active.getAttribute('placeholder') || active.tagName);
+      var value = active && active.value;
+      RA.syncWeek(week, importedDocs);
+      renderPanel();
+      if (marker) {
+        var again = Array.prototype.find.call(document.querySelectorAll('input, textarea, select'), function (el) {
+          return (el.getAttribute('placeholder') || el.tagName) === marker && (value === undefined || el.value === value);
+        });
+        if (again) { again.focus(); if (again.setSelectionRange && again.value) again.setSelectionRange(again.value.length, again.value.length); }
+      }
+      schedulePreview(false);
+    }, 700);
+  }
 
   var autosave = I.createAutosave(window.localStorage);
   var week = null;
@@ -133,7 +156,12 @@
         zoomLabel,
         h('button', { type: 'button', class: 'btn btn-small', text: '+', title: 'Zoom in', onclick: function () { setPreviewZoom(previewZoom + 0.1); } }),
         h('button', { type: 'button', class: 'btn btn-small', text: 'Enlarge', onclick: openPreviewOverlay }),
-        h('button', { type: 'button', class: 'btn btn-small preview-toggle', text: 'Hide preview', onclick: function () { side.classList.toggle('preview-collapsed'); } })),
+        h('button', { type: 'button', class: 'btn btn-small preview-toggle', text: 'Hide preview', onclick: function () {
+          side.classList.toggle('preview-collapsed');
+          var layout = document.querySelector('.layout');
+          if (layout) layout.classList.toggle('preview-collapsed', side.classList.contains('preview-collapsed'));
+          this.textContent = side.classList.contains('preview-collapsed') ? 'Show preview' : 'Hide preview';
+        } })),
       scroll);
     side.appendChild(pane);
   }
@@ -331,7 +359,7 @@
       h('div', { class: 'grid' },
         textField('Semester (file name)', m, 'semester', { placeholder: 'S27' }),
         textField('Training Week number', m, 'trainingWeek', { placeholder: 'e.g. 2', onInput: function () { liveRefresh(); } }),
-        textField('Monday date', m, 'mondayDate', { type: 'date', onInput: function () { liveRefresh(); } }),
+        textField('Monday date', m, 'mondayDate', { type: 'date', onInput: function () { liveRefresh(); scheduleRiskSync(); } }),
         textField('Week label prefix', m, 'weekPrefix', { placeholder: 'Week', optional: true, note: 'Titles read "Week 2 - Monday PT"' })),
       rangeEl, warnEl,
       h('div', { class: 'grid' },
@@ -409,6 +437,7 @@
       auto.disabled = true; status.textContent = 'Fetching the Ames forecast...';
       W.fetchAmesForecast({ dates: dates }).then(function (res) {
         var r = W.applyForecast(week, res.byDate, res.source);
+        RA.syncWeek(week, importedDocs);
         var extra = res.errors.length ? ' (' + res.errors.join('; ') + ')' : '';
         afterApply(r, 'Live forecast from ' + (res.source || 'no source') + extra);
         renderPanel();
@@ -421,6 +450,7 @@
       var res = W.parseAccuWeatherPaste(paste.value, dates);
       if (!Object.keys(res.byDate).length) { status.textContent = 'I could not find any day headings like "Mon 1/25" in that text. Paste the AccuWeather daily list again.'; return; }
       var r = W.applyForecast(week, res.byDate, 'AccuWeather');
+      RA.syncWeek(week, importedDocs);
       afterApply(r, 'AccuWeather paste');
       renderPanel();
     } });
@@ -524,12 +554,12 @@
     card.appendChild(areaField('Extra objective text (optional, one paragraph per line)', ev.objectives, 'notes', { optional: true, rows: 3 }));
     card.appendChild(h('h3', { text: 'b. Weather' }));
     card.appendChild(h('div', { class: 'grid' },
-      selectField('Event will be conducted', ev, 'conducted', ['Indoors', 'Outdoors', 'Indoors/Outdoors']),
-      textField('Conditions', wx, 'conditions', { placeholder: 'Mostly Sunny' }),
-      textField('High', wx, 'high', { placeholder: '48' }),
-      textField('Low', wx, 'low', { placeholder: '29' }),
-      textField('Precip', wx, 'precip', { placeholder: '11' }),
-      textField('Winds', wx, 'winds', { placeholder: 'NNW 6 mph' })));
+      selectField('Event will be conducted', ev, 'conducted', ['Indoors', 'Outdoors', 'Indoors/Outdoors'], { onInput: function () { RA.syncWeek(week, importedDocs); renderPanel(); } }),
+      textField('Conditions', wx, 'conditions', { placeholder: 'Mostly Sunny', onInput: scheduleRiskSync }),
+      textField('High', wx, 'high', { placeholder: '48', onInput: scheduleRiskSync }),
+      textField('Low', wx, 'low', { placeholder: '29', onInput: scheduleRiskSync }),
+      textField('Precip', wx, 'precip', { placeholder: '11', onInput: scheduleRiskSync }),
+      textField('Winds', wx, 'winds', { placeholder: 'NNW 6 mph', onInput: scheduleRiskSync })));
     card.appendChild(h('p', { class: 'hint', text: 'Tip: use the Weather box on the Overview tab to fill every event at once from AccuWeather (paste) or the live Ames forecast. Numbers get the \u00B0 and % added automatically.' }));
     return card;
   }
@@ -569,7 +599,7 @@
         h('td', { class: 'act' },
           h('button', { type: 'button', class: 'btn btn-small', text: '\u2191', onclick: function () { moveRow(ev.risk, i, -1); changed(); renderPanel(); } }), ' ',
           h('button', { type: 'button', class: 'btn btn-small', text: '\u2193', onclick: function () { moveRow(ev.risk, i, 1); changed(); renderPanel(); } }), ' ',
-          h('button', { type: 'button', class: 'btn btn-small btn-danger', text: '\u2715', onclick: function () { ev.risk.splice(i, 1); changed(); renderPanel(); } })));
+          h('button', { type: 'button', class: 'btn btn-small btn-danger', text: '\u2715', onclick: function () { RA.dismissRow(ev, ev.risk[i]); ev.risk.splice(i, 1); changed(); renderPanel(); } })));
       tr.querySelectorAll('textarea').forEach(function (t) { t.classList.toggle('empty', !t.value.trim()); });
       tbody.appendChild(tr);
     });

@@ -74,3 +74,32 @@ test('hot weather group applies only for outdoor heat, and late spring drops une
   R.syncEvent(week, 'wed_pt', { extras: {} });
   assert.ok(!hazards(indoor).some((h) => /Heat illness/.test(h)), 'indoor event does not get hot weather from the forecast alone');
 });
+
+test('campus marching locations count as outdoor, field house does not, and deleted rows stay deleted after weather changes', async () => {
+  const docs = [S.makeDoc(await parse(await F.conopsDocx({
+    week: '2', day: 'TUESDAY', topic: 'Campus Marching', date: '26 January 2027 at 0605 hours',
+    location: 'Central Campus', checkInLocation: 'Armory',
+    contingency: 'If weather is bad the outdoor portion moves inside.'
+  })), 'march.docx', 'conops', [])];
+  let week = S.reapplyAll(M.createEmptyWeek(), docs);
+  assert.match(week.events.tue_llab.conducted, /Outdoor/);
+  assert.ok(hazards(week.events.tue_llab).some((h) => /while marching/.test(h)));
+
+  const indoor = S.extract(await parse(await F.conopsDocx({
+    week: '2', day: 'TUESDAY', topic: 'Sample Field Training Notes', date: '26 January 2027 at 0605 hours',
+    location: 'Field House', contingency: 'Move outdoors only if the contingency plan says so.'
+  })), 'indoor.docx', 'conops');
+  assert.strictEqual(indoor.conducted, 'Indoors');
+
+  week.events.tue_llab.weather.high = '84';
+  week.events.tue_llab.weather.conditions = 'Hot';
+  week.events.tue_llab.conducted = 'Outdoors';
+  R.syncWeek(week, docs);
+  assert.ok(hazards(week.events.tue_llab).some((h) => /Heat illness/.test(h)));
+  const heat = week.events.tue_llab.risk.find((r) => /Heat illness/.test(r.hazard));
+  R.dismissRow(week.events.tue_llab, heat);
+  week.events.tue_llab.risk = week.events.tue_llab.risk.filter((r) => r !== heat);
+  week.events.tue_llab.weather.high = '86';
+  R.syncWeek(week, docs);
+  assert.ok(!hazards(week.events.tue_llab).some((h) => /Heat illness/.test(h)), 'a deleted heat row does not come back');
+});

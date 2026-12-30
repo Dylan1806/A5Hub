@@ -280,10 +280,20 @@
     return start ? mondayOf(start) : '';
   }
 
+  function outdoorPlace(text) {
+    var t = lower(text).replace(/field house|fieldhouse|field training/g, ' ');
+    if (/\boutside\b/.test(t)) return true;
+    return /\boutdoors?\b|\btrack\b|\bcampus\b|campanile|drill field|drill pad|south lawn|\bquad\b|\bflagpole\b|\bfield\b|parking lot|land nav/.test(t);
+  }
+  function indoorPlace(text) {
+    var t = lower(text);
+    if (/\boutside\b/.test(t)) return false;
+    return /\bindoors?\b|\bgym\b|\brec\b|field house|fieldhouse|\bhall\b|\broom\b|\barmory\b|pearson|\blied\b/.test(t);
+  }
   function inferConducted(locations, extra) {
-    var blob = lower((locations || []).join(' ') + ' ' + (extra || ''));
-    var outdoor = /outdoor|outside|\btrack\b|campus|drill pad|parking lot/.test(blob);
-    var indoor = /indoor|gym|rec|hall|room|armory|pearson|lied|field house|fieldhouse/.test(blob);
+    var parts = (locations || []).concat([extra || '']);
+    var outdoor = parts.some(outdoorPlace);
+    var indoor = parts.some(indoorPlace);
     if (outdoor && indoor) return 'Indoors/Outdoors';
     if (outdoor && !indoor) return 'Outdoors';
     return 'Indoors';
@@ -399,7 +409,7 @@
       kind: 'conops', filename: filename || '', title: title, week: week, weekday: weekday, dateIso: dateIso,
       audience: audience, topic: topic, uod: uod, location: location, start: start, end: end,
       objectives: { gmc: gmc, poc: poc, evaluator: evaluator, notes: '' },
-      exec: exec, conducted: inferConducted(locations, contingency + ' ' + description),
+      exec: exec, conducted: inferConducted(locations.concat([title, topic]), ''),
       extras: { pocic: usable(pocic) ? pocic : '', cadre: usable(cadre) ? cadre : '', description: description, materials: materials, contingency: contingency },
       flags: flags, filled: filled
     };
