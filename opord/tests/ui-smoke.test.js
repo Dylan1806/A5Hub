@@ -28,7 +28,7 @@ test('UI smoke test (jsdom): tabs render, demo loads, download builds a .docx', 
   w.JSZip = require('../js/vendor/jszip.min.js');
   const tpl = fs.readFileSync(path.join(root, 'assets', 'opord-template.docx'));
   w.fetch = async () => ({ ok: true, arrayBuffer: async () => tpl.buffer.slice(tpl.byteOffset, tpl.byteOffset + tpl.byteLength) });
-  for (const f of ['js/template-embedded.js', 'js/opord-model.js', 'js/docx-builder.js', 'js/weather.js', 'js/importers.js', 'js/source-import.js', 'js/app.js']) {
+  for (const f of ['js/template-embedded.js', 'js/opord-model.js', 'js/docx-builder.js', 'js/weather.js', 'js/importers.js', 'js/risk-auto.js', 'js/source-import.js', 'js/preview.js', 'js/app.js']) {
     w.eval(fs.readFileSync(path.join(root, f), 'utf8'));
   }
   const doc = w.document;

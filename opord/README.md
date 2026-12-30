@@ -55,5 +55,8 @@ The privacy test also checks for real names. To enable that locally, put a priva
 | `js/weather.js` | AccuWeather paste parser, NWS + Open-Meteo formatters and fetcher |
 | `js/importers.js` | CONOPS / PT Plan upload slots, docx/xlsx readers, importer registry, JSON drafts, autosave |
 | `js/source-import.js` | CONOPS and PT Plan field extraction, event assignment, and multi-file apply |
+| `js/risk-auto.js` | Deterministic extra risk-preset groups from imported files |
+| `js/preview.js` | Live preview of the generated OPORD `.docx` |
+| `js/vendor/docx-preview.min.js` | Vendored docx-preview 0.3.7 (Apache-2.0) |
 | `js/app.js`, `index.html`, `css/styles.css` | The UI |
 | `js/vendor/jszip.min.js` | JSZip 3.10.2 (MIT / GPLv3 dual license), vendored - no CDN |

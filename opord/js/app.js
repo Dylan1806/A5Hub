@@ -3,8 +3,8 @@
  */
 (function () {
   'use strict';
-  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers || !OPORD.sources) return;
-  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers, S = OPORD.sources;
+  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers || !OPORD.sources || !OPORD.preview) return;
+  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers, S = OPORD.sources, P = OPORD.preview;
 
   var autosave = I.createAutosave(window.localStorage);
   var week = null;
@@ -62,6 +62,7 @@
     liveFns.forEach(function (f) { f(); });
     renderSide();
     renderTabs();
+    schedulePreview(false);
   }
   function bindInput(el, obj, key, opts) {
     opts = opts || {};
@@ -114,13 +115,90 @@
       nav.appendChild(b);
     });
   }
-  function goTab(id) { activeTab = id; renderTabs(); renderPanel(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function goTab(id) { activeTab = id; renderTabs(); renderPanel(); window.scrollTo({ top: 0, behavior: 'smooth' }); jumpPreviewToTab(); }
 
-  /* ---------------- side summary ---------------- */
+  /* ---------------- side summary + live preview ---------------- */
+  var previewTimer = null, previewSeq = 0, previewZoom = 0.72, previewReady = false, previewJump = false;
+  function ensureSideShell() {
+    var side = $('side');
+    if (!side || $('preview-scroll')) return;
+    side.innerHTML = '';
+    side.appendChild(h('div', { id: 'side-status', class: 'side-status' }));
+    var zoomLabel = h('span', { id: 'preview-zoom-label', class: 'hint', text: Math.round(previewZoom * 100) + '%' });
+    var scroll = h('div', { id: 'preview-scroll', class: 'preview-scroll' }, h('div', { id: 'preview-doc', class: 'preview-zoom-wrap' }));
+    var pane = h('div', { class: 'preview-pane' },
+      h('div', { class: 'preview-toolbar' },
+        h('strong', { text: 'OPORD preview' }),
+        h('button', { type: 'button', class: 'btn btn-small', text: '−', title: 'Zoom out', onclick: function () { setPreviewZoom(previewZoom - 0.1); } }),
+        zoomLabel,
+        h('button', { type: 'button', class: 'btn btn-small', text: '+', title: 'Zoom in', onclick: function () { setPreviewZoom(previewZoom + 0.1); } }),
+        h('button', { type: 'button', class: 'btn btn-small', text: 'Enlarge', onclick: openPreviewOverlay }),
+        h('button', { type: 'button', class: 'btn btn-small preview-toggle', text: 'Hide preview', onclick: function () { side.classList.toggle('preview-collapsed'); } })),
+      scroll);
+    side.appendChild(pane);
+  }
+  function setPreviewZoom(z) {
+    previewZoom = Math.max(0.4, Math.min(1.6, Math.round(z * 10) / 10));
+    var doc = $('preview-doc');
+    if (doc) doc.style.zoom = String(previewZoom);
+    var label = $('preview-zoom-label');
+    if (label) label.textContent = Math.round(previewZoom * 100) + '%';
+    var overlayDoc = document.querySelector('.preview-overlay #preview-doc-large');
+    if (overlayDoc) overlayDoc.style.zoom = String(Math.max(previewZoom, 1));
+  }
+  function openPreviewOverlay() {
+    var existing = document.querySelector('.preview-overlay');
+    if (existing) existing.remove();
+    var scroll = h('div', { class: 'preview-scroll' }, h('div', { id: 'preview-doc-large', class: 'preview-zoom-wrap' }));
+    var overlay = h('div', { class: 'preview-overlay' },
+      h('div', { class: 'preview-toolbar' }, h('strong', { text: 'OPORD preview' }), h('button', { type: 'button', class: 'btn', text: 'Close', onclick: function () { overlay.remove(); } })),
+      scroll);
+    document.body.appendChild(overlay);
+    var src = $('preview-doc');
+    if (src) {
+      $('preview-doc-large').innerHTML = src.innerHTML;
+      $('preview-doc-large').style.zoom = '1';
+    }
+  }
+  function schedulePreview(jump) {
+    if (jump) previewJump = true;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(refreshPreview, 650);
+  }
+  function jumpPreviewToTab() { previewJump = true; schedulePreview(true); }
+  async function refreshPreview() {
+    ensureSideShell();
+    var host = $('preview-doc'), scroll = $('preview-scroll');
+    if (!host || !scroll) return;
+    var seq = ++previewSeq;
+    var keep = scroll.scrollTop;
+    var jump = previewJump;
+    previewJump = false;
+    try {
+      var res = await D.buildDocx(week);
+      if (seq !== previewSeq) return;
+      await P.renderDocx(res.data, host);
+      if (seq !== previewSeq) return;
+      host.style.zoom = String(previewZoom);
+      previewReady = true;
+      if (jump && activeTab !== 'overview' && activeTab !== 'hours') {
+        var title = M.eventTitle(week, activeTab, false);
+        var hit = P.findTextNode(host, title) || P.findTextNode(host, M.eventDef(activeTab).day + ' ' + M.eventDef(activeTab).name);
+        if (hit && hit.scrollIntoView) hit.scrollIntoView({ block: 'start' });
+        else scroll.scrollTop = keep;
+      } else scroll.scrollTop = keep;
+    } catch (e) {
+      if (seq !== previewSeq) return;
+      host.innerHTML = '';
+      host.appendChild(h('p', { class: 'hint', text: 'Preview could not be built: ' + e.message }));
+    }
+  }
   function renderSide() {
     var side = $('side'), v = M.validate(week), pctDone = v.total ? Math.round(v.filled / v.total * 100) : 0;
     if (!side) return;
-    side.innerHTML = '';
+    ensureSideShell();
+    var status = $('side-status');
+    status.innerHTML = '';
     var hrs = v.hours;
     var hrsCls = hrs.over8 ? 'bad' : (hrs.over6 ? 'warn' : 'ok');
     var card = h('div', { class: 'card' },
@@ -128,25 +206,25 @@
       h('div', { class: 'statline' }, h('span', { text: v.filled + ' of ' + v.total + ' fields filled' }), h('strong', { text: pctDone + '%' })),
       h('div', { class: 'bar' + (v.complete ? ' done' : '') }, h('span', { style: 'width:' + pctDone + '%' })),
       h('div', { class: 'banner ' + hrsCls, text: 'Weekly SPMT hours: ' + hrs.totalHours + ' (6.0 standard, 8.0 max)' }));
-    side.appendChild(card);
-    if (v.errors.length) side.appendChild(h('div', { class: 'banner bad' }, v.errors.map(function (e) { return h('div', { text: e }); })));
-    if (v.warnings.length) side.appendChild(h('div', { class: 'banner warn' }, v.warnings.map(function (e) { return h('div', { text: e }); })));
-    var rem = h('div', { class: 'card' }, h('h3', { text: v.missing.length ? 'Still to fill (' + v.missing.length + ')' : 'Nothing left to fill' }));
+    status.appendChild(card);
+    if (v.errors.length) status.appendChild(h('div', { class: 'banner bad' }, v.errors.map(function (e) { return h('div', { text: e }); })));
+    if (v.warnings.length) status.appendChild(h('div', { class: 'banner warn' }, v.warnings.map(function (e) { return h('div', { text: e }); })));
+    var rem = h('details', { class: 'card' }, h('summary', { text: v.missing.length ? 'Still to fill (' + v.missing.length + ')' : 'Nothing left to fill' }));
     if (v.missing.length) {
       var groups = {};
       v.missing.forEach(function (m) { (groups[m.tab] = groups[m.tab] || []).push(m.label); });
       Object.keys(groups).forEach(function (tab) {
         var t = TABS.filter(function (x) { return x.id === tab; })[0];
         var det = h('details', null, h('summary', { text: (t ? t.label : tab) + ' - ' + groups[tab].length }),
-          h('ul', null, groups[tab].slice(0, 12).map(function (l) { return h('li', { text: l.replace(/^[^:]+: /, '') }); }), groups[tab].length > 12 ? h('li', { text: '+ ' + (groups[tab].length - 12) + ' more' }) : null),
+          h('ul', null, groups[tab].slice(0, 8).map(function (l) { return h('li', { text: l.replace(/^[^:]+: /, '') }); }), groups[tab].length > 8 ? h('li', { text: '+ ' + (groups[tab].length - 8) + ' more' }) : null),
           h('button', { type: 'button', class: 'linkish', text: 'Go to ' + (t ? t.label : tab), onclick: function () { goTab(tab); } }));
         rem.appendChild(det);
       });
-      rem.appendChild(h('p', { class: 'hint', text: 'Anything left blank is still downloaded - those fields stay highlighted yellow in the Word file so nothing is missed.' }));
     }
-    side.appendChild(rem);
+    status.appendChild(rem);
     var dl = $('btn-download');
     if (dl) { dl.disabled = v.errors.length > 0; dl.title = v.errors.length ? v.errors[0] : 'Build the OPORD .docx'; }
+    if (!previewReady) schedulePreview(false);
   }
 
   /* ---------------- panels ---------------- */
@@ -462,20 +540,26 @@
     var presetSel = h('select', null, M.RISK_PRESETS.map(function (pr) { return h('option', { value: pr.id, text: pr.name + ' (' + pr.rows.length + ')' }); }));
     var hazards = M.allPresetHazards();
     var oneSel = h('select', null, hazards.map(function (x, i) { return h('option', { value: String(i), text: x.row.hazard + '  [' + x.presetName + ']' }); }));
+    if (ev.riskAuto && ev.riskAuto.length) {
+      card.appendChild(h('ul', { class: 'import-flags' }, ev.riskAuto.map(function (r) {
+        var preset = M.getPreset(r.group);
+        return h('li', { text: (preset ? preset.name : r.group) + ': ' + r.reason });
+      })));
+    }
     card.appendChild(h('div', { class: 'row' },
       h('span', { class: 'lbl', text: 'Preset group' }), presetSel,
-      h('button', { type: 'button', class: 'btn', text: 'Add group', onclick: function () { var n = M.addPresetToEvent(ev, presetSel.value); toast(n ? 'Added ' + n + ' risk row(s).' : 'Those hazards are already on this event.'); changed(); renderPanel(); } })));
+      h('button', { type: 'button', class: 'btn', text: 'Add group', onclick: function () { var n = M.addPresetToEvent(ev, presetSel.value, 'user'); toast(n ? 'Added ' + n + ' risk row(s).' : 'Those hazards are already on this event.'); changed(); renderPanel(); } })));
     card.appendChild(h('div', { class: 'row', style: 'margin:8px 0' },
       h('span', { class: 'lbl', text: 'Single hazard' }), oneSel,
-      h('button', { type: 'button', class: 'btn', text: 'Add hazard', onclick: function () { ev.risk.push(M.clone(hazards[+oneSel.value].row)); changed(); renderPanel(); } }),
-      h('button', { type: 'button', class: 'btn', text: '+ Blank row', onclick: function () { ev.risk.push(M.riskRow('', '', '', '', 'Low', '')); changed(); renderPanel(); } })));
+      h('button', { type: 'button', class: 'btn', text: 'Add hazard', onclick: function () { var row = M.clone(hazards[+oneSel.value].row); row.origin = 'user'; ev.risk.push(row); changed(); renderPanel(); } }),
+      h('button', { type: 'button', class: 'btn', text: '+ Blank row', onclick: function () { var row = M.riskRow('', '', '', '', 'Low', ''); row.origin = 'user'; ev.risk.push(row); changed(); renderPanel(); } })));
     var tbody = h('tbody');
     ev.risk.forEach(function (r, i) {
       var assess = h('td', { class: 'assess' });
       function upd() { var a = (r.severity && r.prob) ? M.riskAssess(r.severity, r.prob) : ''; assess.innerHTML = ''; if (a) assess.appendChild(h('span', { class: 'pill ' + a.split(' ')[0], text: a })); }
       liveFns.push(upd); upd();
       var tr = h('tr', null,
-        h('td', { style: 'min-width:180px' }, bindInput(h('textarea', { rows: 2, text: r.hazard || '' }), r, 'hazard')),
+        h('td', { style: 'min-width:180px' }, bindInput(h('textarea', { rows: 2, text: r.hazard || '' }), r, 'hazard', { onInput: function () { r.origin = 'user'; } })),
         h('td', null, selectField('', r, 'severity', [''].concat(M.SEVERITIES), { bare: true })),
         h('td', null, selectField('', r, 'prob', [''].concat(M.PROBABILITIES), { bare: true })),
         assess,

@@ -242,12 +242,25 @@
     return out;
   }
   /** Add a preset's rows to an event's risk list without duplicating hazards that are already present. Returns number added. */
-  function addPresetToEvent(ev, presetId) {
+  function addPresetToEvent(ev, presetId, origin) {
     var have = {};
     ev.risk.forEach(function (r) { have[s(r.hazard).toLowerCase()] = 1; });
     var n = 0;
-    presetRows(presetId).forEach(function (r) { if (!have[r.hazard.toLowerCase()]) { ev.risk.push(r); n++; } });
+    presetRows(presetId).forEach(function (r) {
+      if (have[r.hazard.toLowerCase()]) return;
+      r.origin = origin || 'user';
+      r.group = presetId;
+      ev.risk.push(r);
+      n++;
+    });
     return n;
+  }
+  function presetRowMatches(row, presetId) {
+    var preset = getPreset(presetId);
+    if (!preset) return false;
+    return preset.rows.some(function (p) {
+      return s(row.hazard) === p.hazard && s(row.severity) === p.severity && s(row.prob) === p.prob && s(row.control) === p.control && s(row.residual) === p.residual && s(row.method) === p.method;
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -281,8 +294,8 @@
       ev.uod = def.kind === 'PT' ? 'PTG' : 'Warrior';
       ev.exec = skeletonRows(def);
       if (def.kind === 'PT') { ev.objectives.gmc = '4.2'; ev.objectives.poc = '4.2'; ev.objectives.notes = PT_OBJ_NOTE; }
-      addPresetToEvent(ev, def.kind === 'PT' ? 'pt_core' : 'llab_core');
-      addPresetToEvent(ev, 'cold_ice');
+      addPresetToEvent(ev, def.kind === 'PT' ? 'pt_core' : 'llab_core', 'default');
+      addPresetToEvent(ev, 'cold_ice', 'default');
     }
     return ev;
   }
@@ -561,7 +574,7 @@
   return {
     SCHEMA: SCHEMA, EVENT_DEFS: EVENT_DEFS, EVENT_IDS: EVENT_IDS, eventDef: eventDef, eventIds: eventIds, makeEventDef: makeEventDef, ensureEvent: ensureEvent, rememberDef: rememberDef,
     RISK_LEVELS: RISK_LEVELS, SEVERITIES: SEVERITIES, PROBABILITIES: PROBABILITIES, MATRIX: MATRIX,
-    RISK_PRESETS: RISK_PRESETS, getPreset: getPreset, presetRows: presetRows, allPresetHazards: allPresetHazards, addPresetToEvent: addPresetToEvent,
+    RISK_PRESETS: RISK_PRESETS, getPreset: getPreset, presetRows: presetRows, allPresetHazards: allPresetHazards, addPresetToEvent: addPresetToEvent, presetRowMatches: presetRowMatches,
     riskAssess: riskAssess, maxRisk: maxRisk, overallRisk: overallRisk,
     parseISO: parseISO, addDays: addDays, weekdayIndex: weekdayIndex, formatDate: formatDate, formatShortDate: formatShortDate,
     deriveDates: deriveDates, eventDate: eventDate, caoDate: caoDate, opordDate: opordDate, weekRangeLabel: weekRangeLabel,
