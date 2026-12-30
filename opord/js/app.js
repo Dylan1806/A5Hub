@@ -3,30 +3,32 @@
  */
 (function () {
   'use strict';
-  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers || !OPORD.sources || !OPORD.preview || !OPORD.riskAuto) return;
-  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers, S = OPORD.sources, P = OPORD.preview, RA = OPORD.riskAuto;
-  var riskTimer = null;
-  function resyncRisk(rerender) {
-    RA.syncWeek(week, importedDocs);
+  if (typeof OPORD === 'undefined' || !OPORD.model || !OPORD.docx || !OPORD.weather || !OPORD.importers || !OPORD.sources || !OPORD.preview || !OPORD.cold) return;
+  var M = OPORD.model, D = OPORD.docx, W = OPORD.weather, I = OPORD.importers, S = OPORD.sources, P = OPORD.preview, C = OPORD.cold;
+  var coldTimer = null;
+  function syncColdNow(rerender) {
+    W.refreshStartWeather(week);
+    C.syncWeek(week);
     if (rerender) renderPanel();
     else { renderSide(); schedulePreview(false); }
   }
-  function scheduleRiskSync() {
-    clearTimeout(riskTimer);
-    riskTimer = setTimeout(function () {
+  function scheduleColdSync() {
+    clearTimeout(coldTimer);
+    coldTimer = setTimeout(function () {
       var active = document.activeElement;
       var marker = active && active.getAttribute && (active.getAttribute('placeholder') || active.tagName);
       var value = active && active.value;
-      RA.syncWeek(week, importedDocs);
+      W.refreshStartWeather(week);
+      C.syncWeek(week);
       renderPanel();
       if (marker) {
         var again = Array.prototype.find.call(document.querySelectorAll('input, textarea, select'), function (el) {
           return (el.getAttribute('placeholder') || el.tagName) === marker && (value === undefined || el.value === value);
         });
-        if (again) { again.focus(); if (again.setSelectionRange && again.value) again.setSelectionRange(again.value.length, again.value.length); }
+        if (again) { again.focus(); if (again.setSelectionRange && again.selectionStart === 0 && again.value) again.setSelectionRange(again.value.length, again.value.length); }
       }
       schedulePreview(false);
-    }, 700);
+    }, 500);
   }
 
   var autosave = I.createAutosave(window.localStorage);
@@ -261,6 +263,8 @@
     var p = $('panel');
     if (!p) return;
     p.innerHTML = '';
+    W.refreshStartWeather(week);
+    C.syncWeek(week);
     if (activeTab === 'overview') renderOverview(p);
     else if (activeTab === 'hours') renderHours(p);
     else renderEvent(p, activeTab);
@@ -359,7 +363,7 @@
       h('div', { class: 'grid' },
         textField('Semester (file name)', m, 'semester', { placeholder: 'S27' }),
         textField('Training Week number', m, 'trainingWeek', { placeholder: 'e.g. 2', onInput: function () { liveRefresh(); } }),
-        textField('Monday date', m, 'mondayDate', { type: 'date', onInput: function () { liveRefresh(); scheduleRiskSync(); } }),
+        textField('Monday date', m, 'mondayDate', { type: 'date', onInput: function () { liveRefresh(); scheduleColdSync(); } }),
         textField('Week label prefix', m, 'weekPrefix', { placeholder: 'Week', optional: true, note: 'Titles read "Week 2 - Monday PT"' })),
       rangeEl, warnEl,
       h('div', { class: 'grid' },
@@ -437,10 +441,14 @@
       auto.disabled = true; status.textContent = 'Fetching the Ames forecast...';
       W.fetchAmesForecast({ dates: dates }).then(function (res) {
         var r = W.applyForecast(week, res.byDate, res.source);
-        RA.syncWeek(week, importedDocs);
-        var extra = res.errors.length ? ' (' + res.errors.join('; ') + ')' : '';
-        afterApply(r, 'Live forecast from ' + (res.source || 'no source') + extra);
-        renderPanel();
+        return W.fetchAmesHourly({}).then(function (hourly) {
+          var hr = W.applyHourlyForecast(week, hourly.byHour, hourly.source);
+          C.syncWeek(week);
+          var extra = res.errors.concat(hourly.errors).length ? ' (' + res.errors.concat(hourly.errors).join('; ') + ')' : '';
+          var hourNote = hr.applied.length ? ' Start-hour feels-like filled for ' + hr.applied.length + ' event(s) from ' + (hourly.source || 'no hourly source') + '.' : ' Start-hour feels-like was not available; enter it on each event.';
+          afterApply(r, 'Live forecast from ' + (res.source || 'no source') + extra + hourNote);
+          renderPanel();
+        });
       }).catch(function (e) { status.textContent = 'Could not fetch the forecast: ' + e.message; })
         .then(function () { auto.disabled = false; });
     } });
@@ -450,8 +458,8 @@
       var res = W.parseAccuWeatherPaste(paste.value, dates);
       if (!Object.keys(res.byDate).length) { status.textContent = 'I could not find any day headings like "Mon 1/25" in that text. Paste the AccuWeather daily list again.'; return; }
       var r = W.applyForecast(week, res.byDate, 'AccuWeather');
-      RA.syncWeek(week, importedDocs);
-      afterApply(r, 'AccuWeather paste');
+      C.syncWeek(week);
+      afterApply(r, 'AccuWeather paste. Daily paste has no start-hour feels-like; enter it on each event if the hourly forecast is unavailable.');
       renderPanel();
     } });
     return h('div', { class: 'card' },
@@ -485,9 +493,9 @@
     var g = mission.lastChild;
     if (def.hasTopic) g.appendChild(textField('LLAB topic', ev, 'topic', { placeholder: 'e.g. the lesson name' }));
     else if (def.kind === 'PT') g.appendChild(textField('PT topic (optional)', ev, 'topic', { optional: true, placeholder: 'e.g. the workout name' }));
-    g.appendChild(textField('UOD (uniform)', ev, 'uod', { placeholder: def.kind === 'PT' ? 'PTG' : 'Warrior' }));
-    g.appendChild(textField('Main location', ev, 'location', { placeholder: 'Building / room' }));
-    g.appendChild(textField('Start (optional)', ev, 'start', { optional: true, placeholder: 'auto from rows', note: 'HHMM, e.g. 0605' }));
+    g.appendChild(textField('UOD (uniform)', ev, 'uod', { placeholder: def.kind === 'PT' ? 'PTG' : 'Warrior', onInput: scheduleColdSync }));
+    g.appendChild(textField('Main location', ev, 'location', { placeholder: 'Building / room', onInput: scheduleColdSync }));
+    g.appendChild(textField('Start (optional)', ev, 'start', { optional: true, placeholder: 'auto from rows', note: 'HHMM, e.g. 0605', onInput: scheduleColdSync }));
     g.appendChild(textField('Stop (optional)', ev, 'end', { optional: true, placeholder: 'auto from rows', note: 'HHMM, e.g. 0725' }));
     p.appendChild(mission);
 
@@ -505,7 +513,7 @@
     var cols = [['cadets', 'Cadets'], ['activity', 'Activity'], ['location', 'Location'], ['time', 'Time'], ['opr', 'OPR']];
     ev.exec.forEach(function (r, i) {
       var tr = h('tr');
-      cols.forEach(function (c) { tr.appendChild(h('td', null, bindInput(h('input', { type: 'text', value: r[c[0]] || '', placeholder: c[1] }), r, c[0]))); });
+      cols.forEach(function (c) { tr.appendChild(h('td', null, bindInput(h('input', { type: 'text', value: r[c[0]] || '', placeholder: c[1] }), r, c[0], c[0] === 'time' ? { onInput: scheduleColdSync } : null))); });
       tr.appendChild(h('td', { class: 'act' },
         h('button', { type: 'button', class: 'btn btn-small', title: 'Move up', text: '\u2191', onclick: function () { moveRow(ev.exec, i, -1); changed(); renderPanel(); } }), ' ',
         h('button', { type: 'button', class: 'btn btn-small', title: 'Move down', text: '\u2193', onclick: function () { moveRow(ev.exec, i, 1); changed(); renderPanel(); } }), ' ',
@@ -554,13 +562,27 @@
     card.appendChild(areaField('Extra objective text (optional, one paragraph per line)', ev.objectives, 'notes', { optional: true, rows: 3 }));
     card.appendChild(h('h3', { text: 'b. Weather' }));
     card.appendChild(h('div', { class: 'grid' },
-      selectField('Event will be conducted', ev, 'conducted', ['Indoors', 'Outdoors', 'Indoors/Outdoors'], { onInput: function () { RA.syncWeek(week, importedDocs); renderPanel(); } }),
-      textField('Conditions', wx, 'conditions', { placeholder: 'Mostly Sunny', onInput: scheduleRiskSync }),
-      textField('High', wx, 'high', { placeholder: '48', onInput: scheduleRiskSync }),
-      textField('Low', wx, 'low', { placeholder: '29', onInput: scheduleRiskSync }),
-      textField('Precip', wx, 'precip', { placeholder: '11', onInput: scheduleRiskSync }),
-      textField('Winds', wx, 'winds', { placeholder: 'NNW 6 mph', onInput: scheduleRiskSync })));
-    card.appendChild(h('p', { class: 'hint', text: 'Tip: use the Weather box on the Overview tab to fill every event at once from AccuWeather (paste) or the live Ames forecast. Numbers get the \u00B0 and % added automatically.' }));
+      selectField('Event will be conducted', ev, 'conducted', ['Indoors', 'Outdoors', 'Indoors/Outdoors'], { onInput: function () { C.syncWeek(week); renderPanel(); } }),
+      textField('Conditions', wx, 'conditions', { placeholder: 'Mostly Sunny' }),
+      textField('High', wx, 'high', { placeholder: '48' }),
+      textField('Low', wx, 'low', { placeholder: '29' }),
+      textField('Precip', wx, 'precip', { placeholder: '11' }),
+      textField('Winds', wx, 'winds', { placeholder: 'NNW 6 mph' })));
+    card.appendChild(h('p', { class: 'hint', text: 'Cold weather gear uses only the feels-like temperature at this event\'s start hour. The daily high and low are never used for that decision.' }));
+    card.appendChild(h('div', { class: 'grid' },
+      textField('Temperature at start', wx, 'tempAtStart', { optional: true, placeholder: '25', onInput: function () { wx.tempManual = true; scheduleColdSync(); } }),
+      textField('Wind at start', wx, 'windAtStart', { optional: true, placeholder: 'S 4 mph', onInput: function () { wx.windManual = true; scheduleColdSync(); } }),
+      textField('Feels like at start', wx, 'feelsLike', { placeholder: '18', note: 'Start-hour feels-like, \u00B0F', onInput: function () { wx.feelsManual = true; scheduleColdSync(); } })));
+    var coldBanner = h('div', { class: 'banner info' });
+    live(function () {
+      C.syncEvent(week, def.id);
+      var st = ev.coldStatus || {};
+      coldBanner.className = 'banner ' + (st.unknown || st.tier === 'below20' || st.tier === 'below0' ? 'warn' : 'info');
+      coldBanner.textContent = C.statusText(ev);
+    });
+    card.appendChild(coldBanner);
+    card.appendChild(areaField('Impact plan', ev, 'impactPlan', { rows: 10, onInput: scheduleColdSync }));
+    card.appendChild(h('p', { class: 'hint', text: 'Tip: use the Weather box on the Overview tab to fill daily values and, when the hourly forecast is available, the start-hour temperature, wind, and feels-like. You can override the start-hour fields by hand.' }));
     return card;
   }
 
@@ -570,12 +592,6 @@
     var presetSel = h('select', null, M.RISK_PRESETS.map(function (pr) { return h('option', { value: pr.id, text: pr.name + ' (' + pr.rows.length + ')' }); }));
     var hazards = M.allPresetHazards();
     var oneSel = h('select', null, hazards.map(function (x, i) { return h('option', { value: String(i), text: x.row.hazard + '  [' + x.presetName + ']' }); }));
-    if (ev.riskAuto && ev.riskAuto.length) {
-      card.appendChild(h('ul', { class: 'import-flags' }, ev.riskAuto.map(function (r) {
-        var preset = M.getPreset(r.group);
-        return h('li', { text: (preset ? preset.name : r.group) + ': ' + r.reason });
-      })));
-    }
     card.appendChild(h('div', { class: 'row' },
       h('span', { class: 'lbl', text: 'Preset group' }), presetSel,
       h('button', { type: 'button', class: 'btn', text: 'Add group', onclick: function () { var n = M.addPresetToEvent(ev, presetSel.value, 'user'); toast(n ? 'Added ' + n + ' risk row(s).' : 'Those hazards are already on this event.'); changed(); renderPanel(); } })));
@@ -600,7 +616,11 @@
         h('td', { class: 'act' },
           h('button', { type: 'button', class: 'btn btn-small', text: '\u2191', onclick: function () { moveRow(ev.risk, i, -1); changed(); renderPanel(); } }), ' ',
           h('button', { type: 'button', class: 'btn btn-small', text: '\u2193', onclick: function () { moveRow(ev.risk, i, 1); changed(); renderPanel(); } }), ' ',
-          h('button', { type: 'button', class: 'btn btn-small btn-danger', text: '\u2715', onclick: function () { RA.dismissRow(ev, ev.risk[i]); ev.risk.splice(i, 1); changed(); renderPanel(); } })));
+          h('button', { type: 'button', class: 'btn btn-small btn-danger', text: '\u2715', onclick: function () {
+            var gone = ev.risk[i];
+            if (gone && gone.hazard) { ev.riskDismissed = ev.riskDismissed || []; if (ev.riskDismissed.indexOf(gone.hazard) < 0) ev.riskDismissed.push(gone.hazard); }
+            ev.risk.splice(i, 1); changed(); renderPanel();
+          } })));
       tr.querySelectorAll('textarea').forEach(function (t) { t.classList.toggle('empty', !t.value.trim()); });
       tbody.appendChild(tr);
     });
@@ -704,7 +724,8 @@
   /* ---------------- start ---------------- */
   try {
     var saved = autosave.load();
-    week = saved ? saved.week : M.createEmptyWeek();
+    week = saved ? M.normalizeWeek(saved.week) : M.createEmptyWeek();
+    C.syncWeek(week);
     importedDocs = saved && Array.isArray(saved.imports) ? saved.imports : [];
     lastImportedEvents = importedDocs.map(function (d) { return d.assignedTo; }).filter(Boolean);
     restoredAt = saved ? saved.savedAt : null;

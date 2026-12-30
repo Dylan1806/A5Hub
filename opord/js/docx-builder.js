@@ -136,7 +136,39 @@
       8: filler(M.normPct(wx.precip), '[Precip]'), 10: filler(wx.winds, '[Winds]')
     });
     t.rows[5] = editRow(t.rows[5], { 2: filler(M.formatDate(M.caoDate(week)), '[CAO Date]') });
+    t.rows[6] = editRow(t.rows[6], { 2: function (c) { return fillImpact(c, ev.impactPlan || M.STANDARD_IMPACT); } });
     return joinTable(t);
+  }
+
+  var IMPACT_RPR = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>';
+  function impactRun(text, bold, highlight) {
+    var rpr = IMPACT_RPR;
+    if (bold || highlight) {
+      rpr = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman"/>' +
+        (bold ? '<w:b/><w:bCs/>' : '') + '<w:sz w:val="20"/><w:szCs w:val="20"/>' +
+        (highlight ? '<w:highlight w:val="yellow"/><w:highlightCs w:val="yellow"/>' : '') + '</w:rPr>';
+    }
+    return '<w:r>' + rpr + '<w:t xml:space="preserve">' + esc(text) + '</w:t></w:r>';
+  }
+  function impactPara(runs) {
+    return '<w:p><w:pPr><w:spacing w:after="0" w:before="0"/><w:jc w:val="left"/></w:pPr>' + runs + '</w:p>';
+  }
+  /** Replace the Impact Plan cell. A leading cold-weather lead-in is bold. */
+  function fillImpact(cell, text) {
+    var blocks = String(text || M.STANDARD_IMPACT).split(/\n\s*\n/).map(function (b) { return b.trim(); }).filter(Boolean);
+    if (!blocks.length) blocks = [M.STANDARD_IMPACT];
+    var paras = blocks.map(function (block) {
+      var m = /^((?:Extreme )?Cold Weather Gear \([^)]+\):)\s*([\s\S]*)$/.exec(block);
+      if (m) return impactPara(impactRun(m[1], true, false) + impactRun(m[2] ? ' ' + m[2] : '', false, false));
+      return impactPara(impactRun(block, false, false));
+    }).join('');
+    var first = cell.indexOf('<w:p>');
+    var last = cell.lastIndexOf('</w:p>');
+    if (first < 0 || last < 0) throw new Error('Impact Plan cell has no paragraph.');
+    return cell.slice(0, first) + paras + cell.slice(last + '</w:p>'.length);
+  }
+  function boldRowXml(row) {
+    return row.replace(/<w:rPr>/g, '<w:rPr><w:b/><w:bCs/>');
   }
 
   function fillRisk(xml, week, id) {
@@ -149,10 +181,11 @@
     var rows = ev.risk.length ? ev.risk : [{}];
     rows.forEach(function (r) {
       var assess = (r.severity && r.prob) ? M.riskAssess(r.severity, r.prob) : '';
-      out.push(editRow(proto, {
+      var rowXml = editRow(proto, {
         0: filler(r.hazard, '[Hazard / Causes]'), 1: filler(r.severity, '[Severity]'), 2: filler(r.prob, '[Prob]'), 3: filler(assess, '[Assessment]'),
         4: filler(r.control, '[Mitigation Measure]'), 5: filler(r.residual, '[New Assessment]'), 6: filler(r.method, '[Method]')
-      }));
+      });
+      out.push(r.bold ? boldRowXml(rowXml) : rowXml);
     });
     var o = M.overallRisk(ev);
     out.push(editRow(overallRow, {
