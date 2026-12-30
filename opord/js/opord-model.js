@@ -287,7 +287,7 @@
       enabled: true, topic: '', uod: '', location: '', start: '', end: '',
       objectives: { gmc: '', poc: '', evaluator: '', notes: '' },
       exec: [], conducted: 'Indoors',
-      weather: { conditions: '', high: '', low: '', precip: '', winds: '', tempAtStart: '', windAtStart: '', feelsLike: '', feelsManual: false, tempManual: false, windManual: false, startWxSource: '' },
+      weather: { conditions: '', high: '', low: '', precip: '', winds: '', tempAtStart: '', windAtStart: '', feelsLike: '', feelsManual: false, tempManual: false, windManual: false, startWxSource: '', startWxHour: '' },
       impactPlan: STANDARD_IMPACT,
       coldApplied: null,
       risk: [], riskOverride: { overall: '', after: '', detCcInitials: '' }
@@ -423,6 +423,7 @@
     else if (m.mondayDate && weekdayIndex(m.mondayDate) !== 1) warnings.push('The date you entered as Monday is a ' + WEEKDAYS[weekdayIndex(m.mondayDate)] + '. Event dates are counted from it.');
     need('overview', 'CAO date', caoDate(week));
     need('overview', 'OPORD date', opordDate(week));
+    var unknownFeels = [];
     eventIds(week).forEach(function (id) {
       var def = eventDef(id), ev = week.events[id];
       if (!ev || !ev.enabled) return;
@@ -440,7 +441,7 @@
       });
       need(tab, p + 'Indoors / Outdoors', ev.conducted);
       ['conditions', 'high', 'low', 'precip', 'winds'].forEach(function (k) { need(tab, p + 'Weather ' + k, ev.weather[k]); });
-      if (!s(ev.weather && ev.weather.feelsLike)) warnings.push(p + 'Feels like at start is unknown, so no cold-weather gear treatment was added. Enter the start-hour feels-like temperature.');
+      if (!s(ev.weather && ev.weather.feelsLike)) unknownFeels.push(def.tab);
       if (!ev.risk.length) need(tab, p + 'At least one Risk Management row', '');
       ev.risk.forEach(function (r, i) {
         ['hazard', 'severity', 'prob', 'control', 'residual', 'method'].forEach(function (k) { need(tab, p + 'Risk row ' + (i + 1) + ' ' + k, r[k]); });
@@ -448,6 +449,7 @@
       var o = overallRisk(ev);
       if (o.needsDetCc) warnings.push(p + 'Overall risk after controls is ' + o.after + ' - the Det/CC must approve this event.');
     });
+    if (unknownFeels.length) warnings.push('Feels like at start is unknown for ' + unknownFeels.join(', ') + '.');
     var h = computeHours(week);
     if (!h.rows.length) errors.push('No events are enabled.');
     if (h.over8) errors.push('Weekly SPMT hours are ' + h.totalHours + ' - this can never be over 8.0 (AFROTCI 36-2011 Vol 3, para 10.3.1.1.1).');

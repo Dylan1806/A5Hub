@@ -3,9 +3,9 @@
  * Deterministic, client-side only. Reads parsed Word tables/paragraphs and fills OPORD events.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./opord-model.js'), require('./importers.js'), require('./cold-weather.js'));
-  else { root.OPORD = root.OPORD || {}; root.OPORD.sources = factory(root.OPORD.model, root.OPORD.importers, root.OPORD.cold); }
-})(typeof self !== 'undefined' ? self : this, function (M, I, C) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./opord-model.js'), require('./importers.js'), require('./cold-weather.js'), require('./weather.js'));
+  else { root.OPORD = root.OPORD || {}; root.OPORD.sources = factory(root.OPORD.model, root.OPORD.importers, root.OPORD.cold, root.OPORD.weather); }
+})(typeof self !== 'undefined' ? self : this, function (M, I, C, W) {
   'use strict';
 
   var MONTHS = {
@@ -666,6 +666,7 @@
       });
     }
     sortEventOrder(w);
+    if (W && typeof W.refreshStartWeather === 'function') W.refreshStartWeather(w);
     if (C && typeof C.syncWeek === 'function') C.syncWeek(w);
     return w;
   }

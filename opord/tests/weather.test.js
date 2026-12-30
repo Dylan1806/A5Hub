@@ -147,4 +147,17 @@ test('hourly start weather uses the start hour, not the daily low, and keeps a m
   W.applyHourlyForecast(w, byHour, 'Open-Meteo');
   assert.strictEqual(w.events.mon_pt.weather.feelsLike, '21');
   assert.strictEqual(W.hourKey('2027-01-25', '0605'), '2027-01-25T06:00');
+  w.meta.mondayDate = '2027-02-01';
+  w.events.mon_pt.weather.feelsManual = false;
+  W.refreshStartWeather(w);
+  assert.strictEqual(w.events.mon_pt.weather.feelsLike, '', 'auto feels-like is cleared when the new date has no cached hour');
+  assert.strictEqual(w.events.mon_pt.weather.tempAtStart, '');
+  assert.strictEqual(w.events.mon_pt.weather.windAtStart, '');
+  w.events.tue_llab.weather.feelsLike = '12';
+  w.events.tue_llab.weather.feelsManual = true;
+  w.events.tue_llab.weather.tempAtStart = '15';
+  w.events.tue_llab.weather.tempManual = true;
+  W.refreshStartWeather(w);
+  assert.strictEqual(w.events.tue_llab.weather.feelsLike, '12');
+  assert.strictEqual(w.events.tue_llab.weather.tempAtStart, '15');
 });

@@ -20,7 +20,7 @@
       severity: 'III', prob: 'C', residual: 'Low', bold: true,
       hazardPrefix: 'Cold/Freezing weather',
       controlIndoor: 'Jacket, hat, and gloves required for travel (see 3.b)',
-      controlOutdoor: 'Jacket, hat, and gloves required for travel (see 3.b)',
+      controlOutdoor: 'Jacket, hat, and gloves required (see 3.b)',
       method: 'Cadets have been informed to wear cold weather gear for travel or be sent home; FLT/CCs verify at check-in.'
     }
   };

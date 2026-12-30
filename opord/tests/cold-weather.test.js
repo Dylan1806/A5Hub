@@ -94,6 +94,8 @@ test('outdoor events use the CWG wording, and user edits are not overwritten or 
   assert.strictEqual(extreme.uod, 'PTG; Parka or approved coat mandatory (see 3.b)');
   assert.match(extreme.impactPlan, /Extreme Cold Weather Gear \(CWG\):/);
   assert.strictEqual(extreme.risk[6].control, 'Parka or other approved coat, hat, and gloves required (see 3.b)');
+  const outdoorFleece = weekWith('18', { conducted: 'Outdoors' }).events.mon_pt;
+  assert.strictEqual(outdoorFleece.risk[6].control, 'Jacket, hat, and gloves required (see 3.b)');
   ev.uod = 'PTG; my own cold note';
   ev.impactPlan = 'Custom impact plan.';
   ev.risk[6].method = 'Custom method';

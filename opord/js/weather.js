@@ -293,21 +293,51 @@
       var times = M.effectiveTimes(ev);
       var key = hourKey(M.eventDate(week, id), times && times.start);
       var slot = key && byHour[key];
-      if (!slot) { missing.push(id); return; }
+      if (!slot) {
+        clearStaleStartWeather(ev);
+        missing.push(id);
+        return;
+      }
       if (!ev.weather.tempManual && slot.temp) ev.weather.tempAtStart = slot.temp;
       if (!ev.weather.windManual && slot.wind) ev.weather.windAtStart = slot.wind;
       if (!ev.weather.feelsManual && slot.feels) ev.weather.feelsLike = slot.feels;
       ev.weather.startWxSource = sourceLabel || slot.source || '';
+      ev.weather.startWxHour = key;
       applied.push(id);
     });
     week.meta.hourly = { source: sourceLabel || '', byHour: byHour };
     return { applied: applied, missing: missing };
   }
+  /** Drop auto-filled start-hour values that no longer belong to this event's date and start hour. Manual entries stay. */
+  function clearStaleStartWeather(ev) {
+    if (!ev || !ev.weather) return;
+    if (!ev.weather.tempManual) ev.weather.tempAtStart = '';
+    if (!ev.weather.windManual) ev.weather.windAtStart = '';
+    if (!ev.weather.feelsManual) ev.weather.feelsLike = '';
+    if (!ev.weather.tempManual && !ev.weather.windManual && !ev.weather.feelsManual) {
+      ev.weather.startWxSource = '';
+      ev.weather.startWxHour = '';
+    }
+  }
   /** Re-read cached hourly values after a date or start-time change. */
   function refreshStartWeather(week) {
     var cache = week.meta && week.meta.hourly;
-    if (!cache || !cache.byHour) return { applied: [], missing: [] };
-    return applyHourlyForecast(week, cache.byHour, cache.source);
+    if (cache && cache.byHour) return applyHourlyForecast(week, cache.byHour, cache.source);
+    var missing = [];
+    M.eventIds(week).forEach(function (id) {
+      var ev = week.events[id];
+      if (!ev || !ev.enabled) return;
+      var times = M.effectiveTimes(ev);
+      var key = hourKey(M.eventDate(week, id), times && times.start);
+      if (ev.weather && ev.weather.startWxHour && ev.weather.startWxHour !== key) {
+        clearStaleStartWeather(ev);
+        missing.push(id);
+      } else if (ev.weather && ev.weather.startWxSource && !ev.weather.startWxHour) {
+        clearStaleStartWeather(ev);
+        missing.push(id);
+      }
+    });
+    return { applied: [], missing: missing };
   }
 
   /** Copy a {ISO:fields} forecast onto every enabled event by event date. Returns {applied:[ids], missing:[ids]}. */

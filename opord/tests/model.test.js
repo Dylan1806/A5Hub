@@ -162,6 +162,8 @@ test('validation: the demo week is complete; a blank week lists what is missing'
   const demo = M.validate(M.createDemoWeek());
   assert.strictEqual(demo.missing.length, 0);
   assert.strictEqual(demo.complete, true);
+  assert.strictEqual(demo.warnings.filter((x) => /Feels like at start is unknown/.test(x)).length, 1);
+  assert.match(demo.warnings.find((x) => /Feels like at start is unknown/.test(x)), /Mon PT, Tue LLAB, Wed PT, Thu BC LLAB, Thu BCL LLAB/);
   assert.deepStrictEqual(demo.errors, []);
   const blank = M.validate(M.createEmptyWeek());
   assert.ok(blank.missing.length > 40);

@@ -143,9 +143,18 @@ test('combined Thursday LLAB, stale Monday date, PT-only week lookup, and unused
   const stale = M.createEmptyWeek();
   stale.meta.trainingWeek = '1';
   stale.meta.mondayDate = '2027-01-18';
+  stale.events.mon_pt.start = '0605';
+  stale.events.mon_pt.end = '0725';
+  stale.events.mon_pt.weather.feelsLike = '8';
+  stale.events.mon_pt.weather.tempAtStart = '12';
+  stale.events.mon_pt.weather.windAtStart = 'N 6 mph';
+  stale.events.mon_pt.weather.startWxSource = 'NWS';
+  stale.events.mon_pt.weather.startWxHour = '2027-01-18T06:00';
+  stale.meta.hourly = { source: 'NWS', byHour: { '2027-01-18T06:00': { temp: '12', feels: '8', wind: 'N 6 mph', source: 'NWS' } } };
   const week = S.reapplyAll(stale, docs);
   assert.strictEqual(week.meta.trainingWeek, '2');
   assert.strictEqual(week.meta.mondayDate, '2027-01-25');
+  assert.strictEqual(week.events.mon_pt.weather.feelsLike, '', 'moving the week clears auto start-hour weather that is not in the cached forecast');
   assert.strictEqual(docs[1].assignedTo, 'thu_llab');
   assert.strictEqual(week.events.thu_llab.enabled, true);
   assert.strictEqual(week.events.thu_bc_llab.enabled, false);
