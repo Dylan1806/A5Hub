@@ -41,8 +41,10 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size:
 .btn-danger:hover { border-color: var(--bad); color: var(--bad); }
 a.btn { text-decoration: none; display: inline-block; }
 
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; max-width: 1500px; margin: 18px auto; padding: 0 18px; align-items: start; }
-@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 46vw); gap: 18px; max-width: 1800px; margin: 18px auto; padding: 0 18px; align-items: start; }
+.side.preview-collapsed .preview-pane { display: none; }
+.layout.preview-collapsed { grid-template-columns: minmax(0, 1fr) 280px; }
+@media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } }
 
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 13px; border-radius: 999px; cursor: pointer; font: inherit; display: inline-flex; gap: 6px; align-items: center; }
@@ -77,6 +79,47 @@ table.edit th { text-align: left; font-size: 12px; text-transform: uppercase; le
 table.edit td { padding: 3px 4px; vertical-align: top; }
 table.edit td.act { white-space: nowrap; }
 table.risk { min-width: 1020px; }
+@media (max-width: 1700px) {
+  .layout:not(.preview-collapsed) table.risk { min-width: 0; }
+  .layout:not(.preview-collapsed) table.risk thead { display: none; }
+  .layout:not(.preview-collapsed) table.risk,
+  .layout:not(.preview-collapsed) table.risk tbody { display: block; width: 100%; }
+  .layout:not(.preview-collapsed) table.risk tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "hazard hazard hazard act"
+      "sev prob assess resid"
+      "control control method method";
+    gap: 4px 8px;
+    align-items: end;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    margin-bottom: 6px;
+  }
+  .layout:not(.preview-collapsed) table.risk td { display: block; min-width: 0 !important; padding: 0; }
+  .layout:not(.preview-collapsed) table.risk td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .layout:not(.preview-collapsed) table.risk td.risk-hazard { grid-area: hazard; }
+  .layout:not(.preview-collapsed) table.risk td.act { grid-area: act; justify-self: end; align-self: start; white-space: nowrap; }
+  .layout:not(.preview-collapsed) table.risk td.risk-sev { grid-area: sev; }
+  .layout:not(.preview-collapsed) table.risk td.risk-prob { grid-area: prob; }
+  .layout:not(.preview-collapsed) table.risk td.assess { grid-area: assess; text-align: left; padding-top: 0 !important; }
+  .layout:not(.preview-collapsed) table.risk td.risk-resid { grid-area: resid; }
+  .layout:not(.preview-collapsed) table.risk td.risk-control { grid-area: control; }
+  .layout:not(.preview-collapsed) table.risk td.risk-method { grid-area: method; }
+  .layout:not(.preview-collapsed) table.risk textarea { min-height: 32px; }
+  .layout:not(.preview-collapsed) table.risk td.risk-hazard textarea { min-height: 32px; }
+}
 .assess { padding-top: 9px !important; text-align: center; }
 
 .banner { border-radius: 10px; padding: 10px 12px; font-size: 14px; border: 1px solid var(--line); }
@@ -93,8 +136,18 @@ table.risk { min-width: 1020px; }
 .import-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .import-flags { margin: 6px 0 0; padding-left: 18px; color: var(--warn); font-size: 13px; }
 
-.side { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 12px; }
-@media (max-width: 1000px) { .side { position: static; } }
+.side { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 104px); }
+@media (max-width: 1100px) { .side { position: static; max-height: none; } }
+.side-status { flex: 0 0 auto; }
+.preview-pane { display: flex; flex-direction: column; min-height: 280px; flex: 1 1 auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.preview-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.preview-scroll { overflow: auto; background: #5c6570; padding: 12px; flex: 1 1 auto; min-height: 240px; }
+.preview-scroll .docx-wrapper { background: transparent; padding: 0; }
+.preview-scroll .docx { margin: 0 auto 16px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.preview-zoom-wrap { transform-origin: top center; }
+.preview-overlay { position: fixed; inset: 0; background: rgba(8,12,22,.88); z-index: 50; display: flex; flex-direction: column; padding: 16px; }
+.preview-overlay .preview-toolbar { background: var(--card); border-radius: 10px 10px 0 0; }
+.preview-overlay .preview-scroll { flex: 1 1 auto; }
 .bar { height: 10px; background: var(--soft); border-radius: 999px; overflow: hidden; margin: 8px 0; }
 .bar > span { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
 .bar.done > span { background: var(--ok); }
