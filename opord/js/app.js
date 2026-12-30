@@ -586,16 +586,17 @@
     var tbody = h('tbody');
     ev.risk.forEach(function (r, i) {
       var assess = h('td', { class: 'assess' });
+      assess.setAttribute('data-label', 'Assessment');
       function upd() { var a = (r.severity && r.prob) ? M.riskAssess(r.severity, r.prob) : ''; assess.innerHTML = ''; if (a) assess.appendChild(h('span', { class: 'pill ' + a.split(' ')[0], text: a })); }
       liveFns.push(upd); upd();
       var tr = h('tr', null,
-        h('td', { style: 'min-width:180px' }, bindInput(h('textarea', { rows: 2, text: r.hazard || '' }), r, 'hazard', { onInput: function () { r.origin = 'user'; } })),
-        h('td', null, selectField('', r, 'severity', [''].concat(M.SEVERITIES), { bare: true })),
-        h('td', null, selectField('', r, 'prob', [''].concat(M.PROBABILITIES), { bare: true })),
+        h('td', { class: 'risk-hazard', 'data-label': 'Hazard / Causes', style: 'min-width:180px' }, bindInput(h('textarea', { rows: 2, text: r.hazard || '' }), r, 'hazard', { onInput: function () { r.origin = 'user'; } })),
+        h('td', { class: 'risk-sev', 'data-label': 'Severity' }, selectField('', r, 'severity', [''].concat(M.SEVERITIES), { bare: true })),
+        h('td', { class: 'risk-prob', 'data-label': 'Prob' }, selectField('', r, 'prob', [''].concat(M.PROBABILITIES), { bare: true })),
         assess,
-        h('td', { style: 'min-width:200px' }, bindInput(h('textarea', { rows: 2, text: r.control || '' }), r, 'control')),
-        h('td', null, selectField('', r, 'residual', [''].concat(M.RISK_LEVELS), { bare: true })),
-        h('td', { style: 'min-width:200px' }, bindInput(h('textarea', { rows: 2, text: r.method || '' }), r, 'method')),
+        h('td', { class: 'risk-control', 'data-label': 'Mitigation Measure', style: 'min-width:200px' }, bindInput(h('textarea', { rows: 2, text: r.control || '' }), r, 'control')),
+        h('td', { class: 'risk-resid', 'data-label': 'New Assessment' }, selectField('', r, 'residual', [''].concat(M.RISK_LEVELS), { bare: true })),
+        h('td', { class: 'risk-method', 'data-label': 'Method', style: 'min-width:200px' }, bindInput(h('textarea', { rows: 2, text: r.method || '' }), r, 'method')),
         h('td', { class: 'act' },
           h('button', { type: 'button', class: 'btn btn-small', text: '\u2191', onclick: function () { moveRow(ev.risk, i, -1); changed(); renderPanel(); } }), ' ',
           h('button', { type: 'button', class: 'btn btn-small', text: '\u2193', onclick: function () { moveRow(ev.risk, i, 1); changed(); renderPanel(); } }), ' ',

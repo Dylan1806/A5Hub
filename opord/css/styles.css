@@ -78,13 +78,47 @@ table.edit { width: 100%; border-collapse: collapse; min-width: 720px; }
 table.edit th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 6px; }
 table.edit td { padding: 3px 4px; vertical-align: top; }
 table.edit td.act { white-space: nowrap; }
-table.risk { min-width: 0; }
-@media (max-width: 1500px) {
-  table.risk, table.risk thead, table.risk tbody, table.risk tr, table.risk td { display: block; width: 100%; }
-  table.risk thead { display: none; }
-  table.risk tr { border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
-  table.risk td { min-width: 0 !important; }
-  table.risk td.act { white-space: normal; }
+table.risk { min-width: 1020px; }
+@media (max-width: 1700px) {
+  .layout:not(.preview-collapsed) table.risk { min-width: 0; }
+  .layout:not(.preview-collapsed) table.risk thead { display: none; }
+  .layout:not(.preview-collapsed) table.risk,
+  .layout:not(.preview-collapsed) table.risk tbody { display: block; width: 100%; }
+  .layout:not(.preview-collapsed) table.risk tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "hazard hazard hazard act"
+      "sev prob assess resid"
+      "control control method method";
+    gap: 4px 8px;
+    align-items: end;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    margin-bottom: 6px;
+  }
+  .layout:not(.preview-collapsed) table.risk td { display: block; min-width: 0 !important; padding: 0; }
+  .layout:not(.preview-collapsed) table.risk td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .layout:not(.preview-collapsed) table.risk td.risk-hazard { grid-area: hazard; }
+  .layout:not(.preview-collapsed) table.risk td.act { grid-area: act; justify-self: end; align-self: start; white-space: nowrap; }
+  .layout:not(.preview-collapsed) table.risk td.risk-sev { grid-area: sev; }
+  .layout:not(.preview-collapsed) table.risk td.risk-prob { grid-area: prob; }
+  .layout:not(.preview-collapsed) table.risk td.assess { grid-area: assess; text-align: left; padding-top: 0 !important; }
+  .layout:not(.preview-collapsed) table.risk td.risk-resid { grid-area: resid; }
+  .layout:not(.preview-collapsed) table.risk td.risk-control { grid-area: control; }
+  .layout:not(.preview-collapsed) table.risk td.risk-method { grid-area: method; }
+  .layout:not(.preview-collapsed) table.risk textarea { min-height: 32px; }
+  .layout:not(.preview-collapsed) table.risk td.risk-hazard textarea { min-height: 32px; }
 }
 .assess { padding-top: 9px !important; text-align: center; }
 
