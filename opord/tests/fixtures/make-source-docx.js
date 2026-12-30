@@ -38,7 +38,7 @@ function conopsDocx(opts) {
     week: '3', day: 'TUESDAY', audience: '', topic: 'Sample Drill Practice',
     date: '2 February 2027 at 0605 hours', uod: 'Warrior',
     evaluator: 'Sample Evaluator A', gmc: '1.3, 3.1', poc: '1.3, 1.4, 3.1',
-    location: 'Sample Hall Rm 100', cadets: 'ALL',
+    location: 'Sample Hall Rm 100', checkInLocation: 'Sample Hall Hallway', cadets: 'ALL',
     description: 'Cadets practice drill movements in flights and receive trainer feedback.',
     materials: ['Guidons (4) - FLT/CCs', 'Speaker - Sample Lead'],
     contingency: 'If weather is unsafe, the LLAB moves to Sample Hall Rm 100.',
@@ -47,7 +47,7 @@ function conopsDocx(opts) {
   const title = 'WEEK ' + o.week + ' ' + o.day + (o.audience ? ' ' + o.audience : '') + ' LLAB - ' + o.topic;
   const sched = [
     ['a. Cadets', 'b. Activity', 'c. Location', 'd. Time', 'e. OPR', 'f. BC Intensity', 'g. BCL Intensity'].map((t) => cell(t)),
-    [o.cadets, 'Check-In', o.location, '0605-0615', 'FLT/CCs', 'I', 'I'].map((t) => cell(t)),
+    [o.cadets, 'Check-In', o.checkInLocation || o.location, '0605-0615', 'FLT/CCs', 'I', 'I'].map((t) => cell(t)),
     [o.cadets, 'Opening Ceremonies', o.location, '06:15-06:18', 'FLT/CCs', 'I', 'I'].map((t) => cell(t)),
     [o.cadets, 'Brief of LLAB', o.location, '0618-0625', 'POCIC', 'I', 'I'].map((t) => cell(t)),
     [o.cadets, 'Execution', o.location, '0625-0735', 'Trainers', 'I', 'I'].map((t) => cell(t)),

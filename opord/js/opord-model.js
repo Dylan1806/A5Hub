@@ -23,7 +23,41 @@
     { id: 'thu_bcl_llab', day: 'Thursday', dayOffset: 3, tab: 'Thu BCL LLAB', kind: 'LLAB', name: 'BCL LLAB', hasTopic: true, topicInRisk: false, objectivesInline: false, defaultCadets: 'BCL, Trainers' }
   ];
   var EVENT_IDS = EVENT_DEFS.map(function (e) { return e.id; });
-  function eventDef(id) { for (var i = 0; i < EVENT_DEFS.length; i++) if (EVENT_DEFS[i].id === id) return EVENT_DEFS[i]; throw new Error('Unknown event id: ' + id); }
+  var DEF_CACHE = {};
+  var DAY_OFFSET = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5, Sunday: 6 };
+  function rememberDef(def) { if (def && def.id) DEF_CACHE[def.id] = def; return def; }
+  function eventDef(id) {
+    for (var i = 0; i < EVENT_DEFS.length; i++) if (EVENT_DEFS[i].id === id) return EVENT_DEFS[i];
+    if (DEF_CACHE[id]) return DEF_CACHE[id];
+    throw new Error('Unknown event id: ' + id);
+  }
+  function eventIds(week) {
+    if (week && Array.isArray(week.eventOrder) && week.eventOrder.length) return week.eventOrder.slice();
+    return EVENT_IDS.slice();
+  }
+  function dayOffset(day) { return DAY_OFFSET[day] !== undefined ? DAY_OFFSET[day] : 0; }
+  function makeEventDef(opts) {
+    var day = opts.day, kind = opts.kind || 'LLAB', audience = opts.audience || '';
+    var short = day.slice(0, 3);
+    var name = kind === 'PT' ? 'PT' : (audience === 'bc' ? 'BC LLAB' : (audience === 'bcl' ? 'BCL LLAB' : 'LLAB'));
+    var id = opts.id || (short.toLowerCase() + '_' + (kind === 'PT' ? 'pt' : (audience ? audience + '_llab' : 'llab')));
+    return rememberDef({
+      id: id, day: day, dayOffset: dayOffset(day), tab: short + ' ' + name, kind: kind, name: name,
+      hasTopic: kind !== 'PT', topicInRisk: kind !== 'PT' && audience !== 'bc' && audience !== 'bcl',
+      objectivesInline: kind === 'PT',
+      defaultCadets: audience === 'bc' ? 'BC, Trainers' : (audience === 'bcl' ? 'BCL, Trainers' : 'ALL'),
+      audience: audience
+    });
+  }
+  function ensureEvent(week, def, withDefaults) {
+    rememberDef(def);
+    week.eventDefs = week.eventDefs || {};
+    week.eventDefs[def.id] = def;
+    if (!week.events[def.id]) week.events[def.id] = newEvent(def, withDefaults !== false);
+    week.eventOrder = week.eventOrder && week.eventOrder.length ? week.eventOrder : EVENT_IDS.slice();
+    if (week.eventOrder.indexOf(def.id) < 0) week.eventOrder.push(def.id);
+    return week.events[def.id];
+  }
 
   /* ------------------------------------------------------------------ */
   /* Small utilities                                                      */
@@ -261,7 +295,9 @@
       app: 'det250-opord-generator', schema: SCHEMA,
       meta: { semester: 'S27', trainingWeek: '', weekPrefix: 'Week', mondayDate: '', opordDate: '', opordDateAuto: true, caoDate: '', caoDateAuto: true, weatherSource: 'AccuWeather' },
       routing: { detCcJustification: 'N/A', a5dtReviewer: '', ofcReviewer: '', notes: '', checklist: { a5dt: false, ofc: false, detCc: false } },
-      events: {}
+      events: {},
+      eventOrder: EVENT_IDS.slice(),
+      eventDefs: {}
     };
     EVENT_DEFS.forEach(function (d) { w.events[d.id] = newEvent(d, withDefaults); });
     return w;
@@ -302,27 +338,41 @@
     var rows = [], totalMin = 0;
     function enabled(id) { return week.events[id] && week.events[id].enabled; }
     function timesOf(id) { return effectiveTimes(week.events[id]); }
-    [['mon_pt', 'Monday', 'PT'], ['tue_llab', 'Tuesday', null], ['wed_pt', 'Wednesday', 'PT']].forEach(function (x) {
-      if (!enabled(x[0])) return;
-      var t = timesOf(x[0]);
-      var ev = week.events[x[0]];
-      var label = x[2] || ('LLAB' + (s(ev.topic) ? ': ' + s(ev.topic) : ''));
-      rows.push({ id: x[0], day: x[1], event: label, time: t ? formatRange(t.start, t.end) : '', minutes: t ? t.minutes : 0, hours: t ? hoursStr(t.minutes) : '' });
+    function addRow(id, day, label, t) {
+      rows.push({ id: id, day: day, event: label, time: t ? formatRange(t.start, t.end) : '', minutes: t ? t.minutes : 0, hours: t ? hoursStr(t.minutes) : '' });
       if (t) totalMin += t.minutes;
-    });
-    var bc = enabled('thu_bc_llab'), bcl = enabled('thu_bcl_llab');
-    if (bc || bcl) {
-      var tb = bc ? timesOf('thu_bc_llab') : null, tl = bcl ? timesOf('thu_bcl_llab') : null;
-      var mins = Math.max(tb ? tb.minutes : 0, tl ? tl.minutes : 0);
-      var time = '';
-      if (tb && tl) {
-        var a = formatRange(tb.start, tb.end), b = formatRange(tl.start, tl.end);
-        time = a === b ? a : 'BC ' + a + '; BCL ' + b;
-      } else if (tb || tl) { var one = tb || tl; time = formatRange(one.start, one.end); }
-      var ev2 = bc && bcl ? 'BC LLAB or BCL LLAB (a cadet attends one)' : (bc ? 'BC LLAB' : 'BCL LLAB');
-      rows.push({ id: 'thursday', day: 'Thursday', event: ev2, time: time, minutes: mins, hours: mins ? hoursStr(mins) : '' });
-      totalMin += mins;
     }
+    ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].forEach(function (day) {
+      var ids = eventIds(week).filter(function (id) { return enabled(id) && eventDef(id).day === day; });
+      var pts = ids.filter(function (id) { return eventDef(id).kind === 'PT'; });
+      var llabs = ids.filter(function (id) { return eventDef(id).kind === 'LLAB'; });
+      pts.forEach(function (id) {
+        var ev = week.events[id], topic = s(ev.topic);
+        addRow(id, day, 'PT' + (topic ? ': ' + topic : ''), timesOf(id));
+      });
+      if (!llabs.length) return;
+      var split = llabs.length > 1 && llabs.every(function (id) { var a = eventDef(id).audience; return a === 'bc' || a === 'bcl' || /bc/.test(id); });
+      if (split) {
+        var timed = llabs.map(function (id) { return { id: id, t: timesOf(id), def: eventDef(id) }; });
+        var mins = 0, time = '';
+        timed.forEach(function (x) { if (x.t && x.t.minutes > mins) mins = x.t.minutes; });
+        var parts = timed.filter(function (x) { return x.t; }).map(function (x) {
+          var tag = (x.def.audience === 'bcl' || /bcl/.test(x.id)) ? 'BCL' : 'BC';
+          return { tag: tag, range: formatRange(x.t.start, x.t.end) };
+        });
+        if (parts.length === 2 && parts[0].range === parts[1].range) time = parts[0].range;
+        else time = parts.map(function (p) { return p.tag + ' ' + p.range; }).join('; ');
+        rows.push({ id: day.toLowerCase() + '_llab', day: day, event: 'BC LLAB or BCL LLAB (a cadet attends one)', time: time, minutes: mins, hours: mins ? hoursStr(mins) : '' });
+        totalMin += mins;
+      } else {
+        llabs.forEach(function (id) {
+          var ev = week.events[id], def = eventDef(id);
+          var label = def.name + (s(ev.topic) ? ': ' + s(ev.topic) : '');
+          if (def.name === 'LLAB') label = 'LLAB' + (s(ev.topic) ? ': ' + s(ev.topic) : '');
+          addRow(id, day, label, timesOf(id));
+        });
+      }
+    });
     var total = hoursStr(totalMin);
     var totalNum = Math.round(totalMin / 60 * 10 + 1e-9) / 10;
     return { rows: rows, totalMinutes: totalMin, totalHours: total, totalNum: totalNum, over6: totalMin > 360, over8: totalMin > 480 };
@@ -359,9 +409,9 @@
     else if (m.mondayDate && weekdayIndex(m.mondayDate) !== 1) warnings.push('The date you entered as Monday is a ' + WEEKDAYS[weekdayIndex(m.mondayDate)] + '. Event dates are counted from it.');
     need('overview', 'CAO date', caoDate(week));
     need('overview', 'OPORD date', opordDate(week));
-    EVENT_DEFS.forEach(function (def) {
-      var ev = week.events[def.id];
-      if (!ev.enabled) return;
+    eventIds(week).forEach(function (id) {
+      var def = eventDef(id), ev = week.events[id];
+      if (!ev || !ev.enabled) return;
       var tab = def.id, p = def.tab + ': ';
       if (def.hasTopic) need(tab, p + 'LLAB topic', ev.topic);
       need(tab, p + 'UOD', ev.uod);
@@ -396,10 +446,17 @@
   function normalizeWeek(obj) {
     var base = createEmptyWeek({ defaults: false });
     var w = deepMerge(base, obj || {});
-    EVENT_IDS.forEach(function (id) {
+    if (w.eventDefs) Object.keys(w.eventDefs).forEach(function (id) { rememberDef(w.eventDefs[id]); });
+    if (!Array.isArray(w.eventOrder) || !w.eventOrder.length) w.eventOrder = EVENT_IDS.slice();
+    EVENT_IDS.forEach(function (id) { if (w.eventOrder.indexOf(id) < 0) w.eventOrder.push(id); });
+    w.eventOrder.forEach(function (id) {
+      var def;
+      try { def = eventDef(id); } catch (e) { def = (w.eventDefs && w.eventDefs[id]) || null; }
+      if (!def) return;
+      rememberDef(def);
       var ev = w.events[id];
-      var fresh = newEvent(eventDef(id), false);
-      w.events[id] = deepMerge(fresh, ev);
+      var fresh = newEvent(def, false);
+      w.events[id] = deepMerge(fresh, ev || {});
       ['exec', 'risk'].forEach(function (k) { if (!Array.isArray(w.events[id][k])) w.events[id][k] = []; });
     });
     w.schema = SCHEMA;
@@ -502,7 +559,7 @@
   }
 
   return {
-    SCHEMA: SCHEMA, EVENT_DEFS: EVENT_DEFS, EVENT_IDS: EVENT_IDS, eventDef: eventDef,
+    SCHEMA: SCHEMA, EVENT_DEFS: EVENT_DEFS, EVENT_IDS: EVENT_IDS, eventDef: eventDef, eventIds: eventIds, makeEventDef: makeEventDef, ensureEvent: ensureEvent, rememberDef: rememberDef,
     RISK_LEVELS: RISK_LEVELS, SEVERITIES: SEVERITIES, PROBABILITIES: PROBABILITIES, MATRIX: MATRIX,
     RISK_PRESETS: RISK_PRESETS, getPreset: getPreset, presetRows: presetRows, allPresetHazards: allPresetHazards, addPresetToEvent: addPresetToEvent,
     riskAssess: riskAssess, maxRisk: maxRisk, overallRisk: overallRisk,

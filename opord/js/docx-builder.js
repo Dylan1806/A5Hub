@@ -208,30 +208,38 @@
     function tbl(n) { return doc.items[tblIdx[n]]; }
 
     tbl(T_HEADER).xml = fillHeader(tbl(T_HEADER).xml, week);
-    M.EVENT_IDS.forEach(function (id, k) {
-      var base = T_FIRST_EVENT + k * T_PER_EVENT;
-      if (!week.events[id].enabled) return;
-      tbl(base).xml = fillMission(tbl(base).xml, week, id);
-      tbl(base + 1).xml = fillExec(tbl(base + 1).xml, week, id);
-      tbl(base + 2).xml = fillAdmin(tbl(base + 2).xml, week, id);
-      tbl(base + 3).xml = fillRisk(tbl(base + 3).xml, week, id);
+    function blockFor(kind) {
+      var startTable = kind === 'PT' ? T_FIRST_EVENT : T_FIRST_EVENT + T_PER_EVENT;
+      var start = tblIdx[startTable], end = tblIdx[startTable + 3] + 1;
+      return doc.items.slice(start, end + 1).map(function (it) { return { t: it.t, xml: it.xml }; });
+    }
+    var ptProto = blockFor('PT'), llabProto = blockFor('LLAB');
+    var builtEvents = [];
+    M.eventIds(week).forEach(function (id) {
+      var ev = week.events[id];
+      if (!ev || !ev.enabled) return;
+      var def = M.eventDef(id);
+      var block = (def.kind === 'PT' ? ptProto : llabProto).map(function (it) { return { t: it.t, xml: it.xml }; });
+      var tables = [];
+      block.forEach(function (it, i) { if (it.t === 'tbl') tables.push(i); });
+      block[tables[0]].xml = fillMission(block[tables[0]].xml, week, id);
+      block[tables[1]].xml = fillExec(block[tables[1]].xml, week, id);
+      block[tables[2]].xml = fillAdmin(block[tables[2]].xml, week, id);
+      block[tables[3]].xml = fillRisk(block[tables[3]].xml, week, id);
+      builtEvents = builtEvents.concat(block);
     });
-    tbl(T_HOURS).xml = fillHours(tbl(T_HOURS).xml, week);
-
-    // Remove disabled events: mission table .. page break after the risk table (8 body items)
-    var drop = {};
-    M.EVENT_IDS.forEach(function (id, k) {
-      if (week.events[id].enabled) return;
-      var start = tblIdx[T_FIRST_EVENT + k * T_PER_EVENT], end = tblIdx[T_FIRST_EVENT + k * T_PER_EVENT + 3] + 1;
-      for (var i = start; i <= end; i++) drop[i] = true;
-    });
+    var hoursStart = tblIdx[T_HOURS];
+    var tailItems = doc.items.slice(hoursStart).map(function (it) { return { t: it.t, xml: it.xml }; });
+    var hoursTables = [];
+    tailItems.forEach(function (it, i) { if (it.t === 'tbl') hoursTables.push(i); });
+    tailItems[hoursTables[0]].xml = fillHours(tailItems[hoursTables[0]].xml, week);
+    var keep = doc.items.slice(0, tblIdx[T_FIRST_EVENT]).concat(builtEvents, tailItems);
     // Page breaks: the template separates pages with an empty paragraph holding a hard page break. When a table fills a whole
     // page (long Execution / Risk lists) that paragraph lands on the next page and its break leaves a blank page. A zero-height
     // "page break before" paragraph starts the next page just the same but can never create an empty one.
-    doc.items.forEach(function (it) {
+    keep.forEach(function (it) {
       if (it.t === 'p' && /<w:br w:type="page"\/>/.test(it.xml)) it.xml = SOFT_PAGE_BREAK;
     });
-    var keep = doc.items.filter(function (it, i) { return !drop[i]; });
     var out = doc.head + keep.map(function (it) { return it.xml; }).join('') + doc.tail;
     return out;
   }

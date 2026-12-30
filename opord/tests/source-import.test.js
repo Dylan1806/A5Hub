@@ -44,10 +44,12 @@ test('filled CONOPS maps mission, objectives, schedule, materials, contingency, 
   assert.strictEqual(ex.objectives.gmc, '1.3, 3.1');
   assert.ok(ex.exec.length >= 6);
   assert.strictEqual(ex.exec[1].time, '0615-0618');
-  assert.match(ex.objectives.notes, /practice drill/);
-  assert.match(ex.objectives.notes, /Materials:/);
-  assert.match(ex.objectives.notes, /Contingency:/);
-  assert.ok(!/should list all the materials/.test(ex.objectives.notes));
+  assert.strictEqual(ex.objectives.notes, '');
+  assert.match(ex.extras.description, /practice drill/);
+  assert.ok(ex.extras.materials.length);
+  assert.match(ex.extras.contingency, /Sample Hall/);
+  assert.strictEqual(ex.location, 'Sample Hall Rm 100');
+  assert.strictEqual(ex.exec[0].location, 'Sample Hall Hallway');
 });
 
 test('PT plan derives merged location, default OPR, workout topic, and Wednesday assignment', async () => {
@@ -79,8 +81,8 @@ test('multi-file import fills all five events, keeps earlier files, and supports
   ];
   const docs = [];
   for (const [name, bytes, hint] of files) docs.push(S.makeDoc(await parse(bytes), name, hint, docs));
-  assert.deepStrictEqual(docs.map((d) => d.assignedTo), ['mon_pt', 'wed_pt', 'tue_llab', 'thu_bc_llab', 'thu_bcl_llab']);
   let next = S.reapplyAll(week, docs);
+  assert.deepStrictEqual(docs.map((d) => d.assignedTo), ['mon_pt', 'wed_pt', 'tue_llab', 'thu_bc_llab', 'thu_bcl_llab']);
   assert.strictEqual(next.meta.trainingWeek, '3');
   assert.strictEqual(next.meta.mondayDate, '2027-02-01');
   assert.strictEqual(next.events.mon_pt.location, 'Sample Gym');
@@ -99,8 +101,8 @@ test('multi-file import fills all five events, keeps earlier files, and supports
   next = S.reapplyAll(next, docs);
   assert.strictEqual(next.events.tue_llab.topic, keptTuesday, 'adding a file does not wipe earlier imports');
 
-  extra.assignedTo = 'wed_pt';
-  docs[1].assignedTo = '';
+  extra.assignedTo = 'wed_pt'; extra.manualAssign = true;
+  docs[1].assignedTo = ''; docs[1].manualAssign = true;
   next = S.reapplyAll(next, docs);
   assert.strictEqual(next.events.wed_pt.topic, 'Replacement Monday');
 
@@ -128,4 +130,55 @@ test('imported week builds a .docx that contains the CONOPS and PT content', asy
     assert.ok(xml.includes(s), s);
   }
   assert.match(M.eventTitle(week, 'wed_pt'), /Sample Wednesday Run/);
+  assert.ok(!xml.includes('Cadets practice drill movements'), 'LLAB description stays out of the OPORD');
+  assert.ok(!xml.includes('Materials:'), 'materials stay out of the OPORD');
+});
+
+test('combined Thursday LLAB, stale Monday date, PT-only week lookup, and unused LLAB events', async () => {
+  const docs = [];
+  docs.push(S.makeDoc(await parse(await F.conopsDocx({ week: '2', day: 'TUESDAY', topic: 'Sample Drill Review', date: '26 January 2027 at 0605 hours' })), 'tue.docx', 'conops', docs));
+  docs.push(S.makeDoc(await parse(await F.conopsDocx({ week: '2', day: 'THURSDAY', topic: 'Sample Marching Practice', date: '28 January 2027 at 0605 hours', cadets: 'ALL' })), 'thu.docx', 'conops', docs));
+  docs.push(S.makeDoc(await parse(await F.ptDocx({ week: '2', day: 'MONDAY' })), 'mon.docx', 'ptplan', docs));
+  docs.push(S.makeDoc(await parse(await F.ptDocx({ week: '2', day: 'WEDNESDAY', workout: 'Sample Wednesday Run' })), 'wed.docx', 'ptplan', docs));
+  const stale = M.createEmptyWeek();
+  stale.meta.trainingWeek = '1';
+  stale.meta.mondayDate = '2027-01-18';
+  const week = S.reapplyAll(stale, docs);
+  assert.strictEqual(week.meta.trainingWeek, '2');
+  assert.strictEqual(week.meta.mondayDate, '2027-01-25');
+  assert.strictEqual(docs[1].assignedTo, 'thu_llab');
+  assert.strictEqual(week.events.thu_llab.enabled, true);
+  assert.strictEqual(week.events.thu_bc_llab.enabled, false);
+  assert.strictEqual(week.events.thu_bcl_llab.enabled, false);
+  assert.strictEqual(M.eventTitle(week, 'thu_llab'), 'Week 2 - Thursday LLAB: Sample Marching Practice');
+  assert.strictEqual(week.events.tue_llab.objectives.notes, '');
+  const hours = M.computeHours(week);
+  assert.ok(hours.rows.some((r) => r.day === 'Thursday' && /Sample Marching Practice/.test(r.event)));
+  assert.ok(!hours.rows.some((r) => /BC LLAB or BCL/.test(r.event)));
+
+  const ptDocs = [S.makeDoc(await parse(await F.ptDocx({ week: '9', day: 'WEDNESDAY' })), 'tw9-wed.docx', 'ptplan', [])];
+  const ptWeek = S.reapplyAll(M.createEmptyWeek(), ptDocs);
+  assert.strictEqual(ptWeek.meta.trainingWeek, '9');
+  assert.strictEqual(ptWeek.meta.mondayDate, '2027-03-22', 'TW 9 Monday follows spring break after TW 8');
+});
+
+test('Wednesday and Saturday LLABs and split Tuesday BC/BCL events get their own dated slots', async () => {
+  const wedDocs = [S.makeDoc(await parse(await F.conopsDocx({ week: '3', day: 'WEDNESDAY', topic: 'Sample Midweek Lab', date: '3 February 2027 at 0605 hours' })), 'wed-llab.docx', 'conops', [])];
+  const wedWeek = S.reapplyAll(M.createEmptyWeek(), wedDocs);
+  assert.strictEqual(wedWeek.events.wed_llab.topic, 'Sample Midweek Lab');
+  assert.strictEqual(M.eventDate(wedWeek, 'wed_llab'), '2027-02-03');
+
+  const satDocs = [S.makeDoc(await parse(await F.conopsDocx({ week: '11', day: 'SATURDAY', audience: 'BCL', topic: 'Sample Saturday Lab', date: '10 April 2027 at 0800 hours', cadets: 'BCL, Trainers' })), 'sat-bcl.docx', 'conops', [])];
+  const satWeek = S.reapplyAll(M.createEmptyWeek(), satDocs);
+  assert.strictEqual(satWeek.events.sat_bcl_llab.topic, 'Sample Saturday Lab');
+  assert.strictEqual(M.eventDate(satWeek, 'sat_bcl_llab'), '2027-04-10');
+  assert.ok(M.computeHours(satWeek).rows.some((r) => r.day === 'Saturday'));
+
+  const tueDocs = [];
+  tueDocs.push(S.makeDoc(await parse(await F.conopsDocx({ week: '4', day: 'TUESDAY', audience: 'BC', topic: 'Sample Tuesday BC Lab', date: '9 February 2027 at 0605 hours', cadets: 'BC, Trainers' })), 'tue-bc.docx', 'conops', tueDocs));
+  tueDocs.push(S.makeDoc(await parse(await F.conopsDocx({ week: '4', day: 'TUESDAY', audience: 'BCL', topic: 'Sample Tuesday BCL Lab', date: '9 February 2027 at 0605 hours', cadets: 'BCL, Trainers' })), 'tue-bcl.docx', 'conops', tueDocs));
+  const tueWeek = S.reapplyAll(M.createEmptyWeek(), tueDocs);
+  assert.strictEqual(tueWeek.events.tue_bc_llab.topic, 'Sample Tuesday BC Lab');
+  assert.strictEqual(tueWeek.events.tue_bcl_llab.topic, 'Sample Tuesday BCL Lab');
+  assert.ok(M.computeHours(tueWeek).rows.some((r) => r.day === 'Tuesday' && /cadet attends one/.test(r.event)));
 });

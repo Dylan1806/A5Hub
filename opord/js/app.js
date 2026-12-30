@@ -16,9 +16,12 @@
   var importStatus = { conops: '', ptplan: '' };
   var importedDocs = [];
 
-  var TABS = [{ id: 'overview', label: 'Overview & Dates' }]
-    .concat(M.EVENT_DEFS.map(function (d) { return { id: d.id, label: d.tab }; }))
-    .concat([{ id: 'hours', label: 'Weekly Hours & Routing' }]);
+  function currentTabs() {
+    return [{ id: 'overview', label: 'Overview & Dates' }]
+      .concat(M.eventIds(week).map(function (id) { return { id: id, label: M.eventDef(id).tab }; }))
+      .concat([{ id: 'hours', label: 'Weekly Hours & Routing' }]);
+  }
+  var TABS = currentTabs();
 
   /* ---------------- tiny DOM helper ---------------- */
   function h(tag, props) {
@@ -101,6 +104,7 @@
     if (!nav) return;
     nav.innerHTML = '';
     var v = M.validate(week);
+    TABS = currentTabs();
     TABS.forEach(function (t) {
       var st = null;
       if (t.id === 'overview') st = v.missing.some(function (m) { return m.tab === 'overview'; }) ? 'todo' : 'done';
@@ -209,9 +213,9 @@
     }
     var list = h('div', { class: 'import-list' });
     importedDocs.forEach(function (doc) {
-      var sel = h('select', null, [h('option', { value: '', text: 'Unassigned' })].concat(M.EVENT_DEFS.map(function (d) { return h('option', { value: d.id, text: d.tab }); })));
+      var sel = h('select', null, [h('option', { value: '', text: 'Unassigned' })].concat(M.eventIds(week).map(function (id) { return h('option', { value: id, text: M.eventDef(id).tab }); })));
       sel.value = doc.assignedTo || '';
-      sel.addEventListener('change', function () { doc.assignedTo = sel.value; applyImportedDocs(); renderPanel(); changed(); });
+      sel.addEventListener('change', function () { doc.assignedTo = sel.value; doc.manualAssign = true; applyImportedDocs(); renderPanel(); changed(); });
       var flags = (doc.flags || []).filter(Boolean);
       list.appendChild(h('div', { class: 'import-item' },
         h('div', { class: 'row' }, h('strong', { text: doc.name }), h('span', { class: 'pill', text: doc.kind === 'ptplan' ? 'PT Plan' : (doc.kind === 'conops' ? 'CONOPS' : 'Unknown') }),
@@ -222,10 +226,21 @@
         h('div', { class: 'hint', text: doc.summary || '' }),
         h('div', { class: 'field' }, h('label', { text: 'Assign to event' }), sel),
         doc.filled && doc.filled.length ? h('div', { class: 'hint', text: 'Imported: ' + doc.filled.join(', ') }) : null,
+        referenceBlock(doc),
         flags.length ? h('ul', { class: 'import-flags' }, flags.map(function (f) { return h('li', { text: f }); })) : h('div', { class: 'hint', text: 'No import flags.' })));
     });
     card.appendChild(list);
     return card;
+  }
+  function referenceBlock(doc) {
+    var ex = doc.extracted && doc.extracted.extras;
+    if (!ex) return null;
+    var bits = [];
+    if (ex.description) bits.push('Description: ' + ex.description);
+    if (ex.materials && ex.materials.length) bits.push('Materials: ' + ex.materials.join('; '));
+    if (ex.contingency) bits.push('Contingency: ' + ex.contingency);
+    if (!bits.length) return null;
+    return h('div', { class: 'hint', text: 'Reference only, not copied into the OPORD. ' + bits.join(' ') });
   }
 
   function renderOverview(p) {
@@ -255,10 +270,11 @@
     var evCard = h('div', { class: 'card' }, h('h2', { text: 'Events in this OPORD' }),
       h('p', { class: 'hint', text: 'Turn off an event that is not happening this week (holiday, no BCL LLAB, etc). Its pages and its Weekly Hours row are removed from the Word file.' }));
     var row = h('div', { class: 'row' });
-    M.EVENT_DEFS.forEach(function (d) {
+    M.eventIds(week).forEach(function (id) {
+      var d = M.eventDef(id);
       var cb = h('input', { type: 'checkbox' });
-      cb.checked = week.events[d.id].enabled;
-      cb.addEventListener('change', function () { week.events[d.id].enabled = cb.checked; changed(); });
+      cb.checked = week.events[id].enabled;
+      cb.addEventListener('change', function () { week.events[id].enabled = cb.checked; changed(); });
       row.appendChild(h('label', { class: 'check' }, cb, d.day + ' ' + d.name));
     });
     evCard.appendChild(row);
@@ -293,7 +309,16 @@
     var status = h('div', { class: 'hint', text: weatherStatus });
     var src = h('span', { class: 'pill' });
     live(function () { src.textContent = 'Forecast source shown on the OPORD: ' + (week.meta.weatherSource || 'AccuWeather'); });
-    function weekDates() { var d = M.deriveDates(week.meta.mondayDate); return d ? [d.mon, d.tue, d.wed, d.thu] : []; }
+    function weekDates() {
+      var d = M.deriveDates(week.meta.mondayDate);
+      if (!d) return [];
+      var dates = [d.mon, d.tue, d.wed, d.thu, d.sun];
+      M.eventIds(week).forEach(function (id) {
+        var iso = M.eventDate(week, id);
+        if (iso && dates.indexOf(iso) < 0) dates.push(iso);
+      });
+      return dates;
+    }
     function afterApply(r, label) {
       var names = r.applied.map(function (id) { return M.eventDef(id).tab; });
       weatherStatus = label + ': filled ' + (names.length ? names.join(', ') : 'nothing') + (r.missing.length ? '. No forecast yet for: ' + r.missing.map(function (id) { return M.eventDef(id).tab; }).join(', ') : '.');

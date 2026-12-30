@@ -199,9 +199,9 @@
   /** Copy a {ISO:fields} forecast onto every enabled event by event date. Returns {applied:[ids], missing:[ids]}. */
   function applyForecast(week, byDate, sourceLabel) {
     var applied = [], missing = [];
-    M.EVENT_IDS.forEach(function (id) {
+    M.eventIds(week).forEach(function (id) {
       var ev = week.events[id];
-      if (!ev.enabled) return;
+      if (!ev || !ev.enabled) return;
       var wx = byDate[M.eventDate(week, id)];
       if (!wx) { missing.push(id); return; }
       ['conditions', 'high', 'low', 'precip', 'winds'].forEach(function (k) { if (wx[k]) ev.weather[k] = wx[k]; });

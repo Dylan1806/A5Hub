@@ -232,7 +232,7 @@
     var t = collapse(title);
     if (!usable(t)) return '';
     t = t.replace(/^(?:training\s*)?(?:week|tw)\s*#?\s*\d+\s*[:.\-]?\s*/i, '');
-    t = t.replace(/^(monday|tuesday|wednesday|thursday|friday|mon|tue|tues|wed|thu|thurs)\s+/i, '');
+    t = t.replace(/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thurs|fri|sat|sun)\s+/i, '');
     t = t.replace(/^(bc|bcl)\s+/i, '');
     t = t.replace(/^(llab|pt|workout|pt plan)\s*[:.\-]?\s*/i, '');
     t = t.replace(/^(bc|bcl)\s+(llab\s*[:.\-]?\s*)?/i, '');
@@ -243,13 +243,41 @@
   }
 
   function classifyAudience(text) {
-    var t = lower(text);
+    var t = lower(text).replace(/bcl/g, ' bcl ').replace(/\bbc\b/g, ' bc ');
     var hasBcl = /\bbcl\b/.test(t);
-    var hasBc = /\bbc\b/.test(t) && !hasBcl || /\bbc llabs?\b/.test(t) || /\bbc,/.test(t);
-    if (hasBcl && !/\bbc\b/.test(t.replace(/bcl/g, ''))) return 'bcl';
+    var hasBc = /\bbc\b/.test(t);
+    if (hasBcl && !hasBc) return 'bcl';
     if (hasBc && !hasBcl) return 'bc';
     if (hasBcl && hasBc) return 'both';
     return '';
+  }
+  function cadetsAreAll(exec) {
+    if (!exec || !exec.length) return false;
+    return exec.every(function (r) { return !s(r.cadets) || /^all\b/i.test(s(r.cadets)); });
+  }
+  function audienceFor(title, filename, exec) {
+    var fromName = classifyAudience((title || '') + ' ' + (filename || ''));
+    if (fromName === 'bc' || fromName === 'bcl') return fromName;
+    if (cadetsAreAll(exec)) return '';
+    var cadets = (exec || []).map(function (r) { return r.cadets; }).join(' ');
+    var fromCadets = classifyAudience(cadets);
+    return fromCadets === 'both' ? '' : fromCadets;
+  }
+  function mainLocation(exec) {
+    var rows = exec || [];
+    var prefer = rows.filter(function (r) { return /opening ceremonies|brief of llab/i.test(r.activity) && s(r.location); });
+    if (prefer.length) return prefer[0].location;
+    var rest = rows.filter(function (r) { return !/check-?in/i.test(r.activity); }).map(function (r) { return r.location; }).filter(Boolean);
+    return mostCommon(rest) || mostCommon(rows.map(function (r) { return r.location; }));
+  }
+  var S27_WEEK_START = {
+    1: '2027-01-19', 2: '2027-01-26', 3: '2027-02-02', 4: '2027-02-09', 5: '2027-02-16',
+    6: '2027-02-23', 7: '2027-03-02', 8: '2027-03-09', 9: '2027-03-23', 10: '2027-03-30',
+    11: '2027-04-06', 12: '2027-04-13', 13: '2027-04-20', 14: '2027-04-27', 15: '2027-05-04'
+  };
+  function mondayForTrainingWeek(n) {
+    var start = S27_WEEK_START[+n];
+    return start ? mondayOf(start) : '';
   }
 
   function inferConducted(locations, extra) {
@@ -299,9 +327,9 @@
       if (dw && days.indexOf(dw) < 0) days.unshift(dw);
     }
     if (/tuesday\s*\/\s*thursday/i.test(title)) days = days.filter(function (d) { return d !== 'Tuesday' && d !== 'Thursday'; });
-    var weekday = days.filter(function (d) { return d === 'Tuesday' || d === 'Thursday' || d === 'Monday' || d === 'Wednesday'; })[0] || days[0] || '';
+    var weekday = days[0] || '';
     if (!weekday) flags.push('Could not tell which weekday this CONOPS is for.');
-    var audience = classifyAudience(title + ' ' + labeledValue(paras, ['Cadets']) + ' ' + (filename || ''));
+    var audience = '';
     var topic = isPlaceholder(title) ? '' : topicFromTitle(title, 'conops');
     if (!topic) flags.push('LLAB topic / title was missing or still a template placeholder.');
     if (!title || isPlaceholder(title) || /tuesday\s*\/\s*thursday/i.test(title)) flags.push('CONOPS title still looks like the blank template.');
@@ -351,14 +379,14 @@
         if (isPlaceholder(location)) location = '';
         if (isPlaceholder(cadets)) cadets = '';
         if (isPlaceholder(opr)) opr = '';
-        if (!audience) audience = classifyAudience(cadets);
         exec.push(M.execRow(cadets, activity, location, time, opr));
       }
       if (exec.length) filled.push(exec.length + ' execution rows');
       else flags.push('Schedule table had no usable activity rows.');
     }
+    audience = audienceFor(title, filename, exec);
     var locations = exec.map(function (e) { return e.location; }).filter(Boolean);
-    var location = locations[0] || mostCommon(locations);
+    var location = mainLocation(exec);
     if (location) filled.push('location'); else flags.push('Main location was empty in the schedule.');
     exec.forEach(function (e) { if (!e.location && location) e.location = location; if (!e.cadets) e.cadets = audience === 'bcl' ? 'BCL, Trainers' : (audience === 'bc' ? 'BC, Trainers' : 'ALL'); });
     var times = exec.map(function (e) { return M.parseRange(e.time); }).filter(Boolean);
@@ -367,14 +395,10 @@
     if (start && end) filled.push('start/stop ' + start + '-' + end); else flags.push('Could not read schedule start/stop times.');
     if (dateIso) filled.push('date ' + dateIso); else flags.push('Calendar date was missing or still a template placeholder.');
     if (week) filled.push('week ' + week);
-    var notes = [];
-    if (description) notes.push(description);
-    if (materials.length) notes.push('Materials: ' + materials.join('; '));
-    if (contingency) notes.push('Contingency: ' + contingency);
     return {
       kind: 'conops', filename: filename || '', title: title, week: week, weekday: weekday, dateIso: dateIso,
       audience: audience, topic: topic, uod: uod, location: location, start: start, end: end,
-      objectives: { gmc: gmc, poc: poc, evaluator: evaluator, notes: notes.join('\n') },
+      objectives: { gmc: gmc, poc: poc, evaluator: evaluator, notes: '' },
       exec: exec, conducted: inferConducted(locations, contingency + ' ' + description),
       extras: { pocic: usable(pocic) ? pocic : '', cadre: usable(cadre) ? cadre : '', description: description, materials: materials, contingency: contingency },
       flags: flags, filled: filled
@@ -445,8 +469,6 @@
     else filled.push('date ' + dateIso);
     if (week) filled.push('week ' + week); else flags.push('Week number was not found in the PT plan title.');
     var notes = [PT_OBJ_NOTE];
-    if (description) notes.push(description);
-    if (workoutLine && workoutLine !== topic) notes.push('Workout: ' + workoutLine);
     return {
       kind: 'ptplan', filename: filename || '', title: title, week: week, weekday: weekday, dateIso: dateIso,
       audience: '', topic: topic, uod: 'PTG', location: location, start: start, end: end,
@@ -478,18 +500,17 @@
     }
     if (kind === 'conops') {
       if (!day) return '';
-      if (day === 'Tuesday' && free('tue_llab')) return 'tue_llab';
-      if (day === 'Thursday') {
-        if (extracted.audience === 'bcl' && free('thu_bcl_llab')) return 'thu_bcl_llab';
-        if (extracted.audience === 'bc' && free('thu_bc_llab')) return 'thu_bc_llab';
-        if (free('thu_bc_llab')) return 'thu_bc_llab';
-        if (free('thu_bcl_llab')) return 'thu_bcl_llab';
-      }
-      if (day === 'Tuesday' && free('tue_llab')) return 'tue_llab';
-      var order = ['tue_llab', 'thu_bc_llab', 'thu_bcl_llab'];
-      for (var i = 0; i < order.length; i++) if (free(order[i])) return order[i];
+      var id = llabEventId(day, extracted.audience || '');
+      return free(id) ? id : '';
     }
     return '';
+  }
+  function llabEventId(day, audience) {
+    var def = M.makeEventDef({ day: day, kind: 'LLAB', audience: audience || '' });
+    if (day === 'Tuesday' && !audience) return 'tue_llab';
+    if (day === 'Thursday' && audience === 'bc') return 'thu_bc_llab';
+    if (day === 'Thursday' && audience === 'bcl') return 'thu_bcl_llab';
+    return def.id;
   }
 
   function takenMap(docs, exceptId) {
@@ -544,24 +565,83 @@
     });
   }
   function applyMeta(week, docs) {
-    var weeks = [], mondays = [];
+    var weeks = [], mondays = [], ptOnly = true;
     (docs || []).forEach(function (d) {
       var ex = d.extracted || {};
       if (ex.week) weeks.push(ex.week);
       if (ex.dateIso) mondays.push(mondayOf(ex.dateIso));
+      if (d.kind === 'conops' || (ex && ex.kind === 'conops')) ptOnly = false;
     });
-    if (!s(week.meta.trainingWeek) && weeks.length) week.meta.trainingWeek = weeks[0];
-    if (!s(week.meta.mondayDate) && mondays.length) week.meta.mondayDate = mondays[0];
+    if (weeks.length && (!s(week.meta.trainingWeek) || (mondays.length && s(week.meta.trainingWeek) !== weeks[0]))) week.meta.trainingWeek = weeks[0];
+    else if (!s(week.meta.trainingWeek) && weeks.length) week.meta.trainingWeek = weeks[0];
+    if (mondays.length) {
+      var importedMonday = mondays[0];
+      if (!s(week.meta.mondayDate) || mondayOf(week.meta.mondayDate) !== importedMonday) week.meta.mondayDate = importedMonday;
+    } else if (ptOnly && weeks.length) {
+      var derived = mondayForTrainingWeek(weeks[0]);
+      if (derived && (!s(week.meta.mondayDate) || mondayOf(week.meta.mondayDate) !== derived)) week.meta.mondayDate = derived;
+      if (!s(week.meta.trainingWeek)) week.meta.trainingWeek = weeks[0];
+    }
     refreshFlags(docs, week);
+  }
+  function assignImportedDocs(week, docs) {
+    var taken = {};
+    (docs || []).forEach(function (d) {
+      if (d.manualAssign && d.assignedTo) taken[d.assignedTo] = true;
+    });
+    (docs || []).forEach(function (d) {
+      if (d.manualAssign) return;
+      d.assignedTo = '';
+      if (!d.extracted || !d.extracted.kind) return;
+      if (d.extracted.kind === 'ptplan') {
+        d.assignedTo = eventIdFor(d.extracted, taken);
+        if (d.assignedTo) taken[d.assignedTo] = true;
+      }
+    });
+    var byDay = {};
+    (docs || []).forEach(function (d) {
+      if (d.manualAssign || !d.extracted || d.extracted.kind !== 'conops' || !d.extracted.weekday) return;
+      (byDay[d.extracted.weekday] = byDay[d.extracted.weekday] || []).push(d);
+    });
+    Object.keys(byDay).forEach(function (day) {
+      var list = byDay[day];
+      if (list.length === 1) {
+        var aud = list[0].extracted.audience || '';
+        var id = llabEventId(day, aud);
+        M.ensureEvent(week, M.makeEventDef({ id: id, day: day, kind: 'LLAB', audience: aud }), true);
+        list[0].assignedTo = id;
+        taken[id] = true;
+        return;
+      }
+      list.forEach(function (d) {
+        var aud = d.extracted.audience || '';
+        if (aud !== 'bc' && aud !== 'bcl') aud = taken[llabEventId(day, 'bc')] ? 'bcl' : 'bc';
+        var id = llabEventId(day, aud);
+        M.ensureEvent(week, M.makeEventDef({ id: id, day: day, kind: 'LLAB', audience: aud }), true);
+        d.assignedTo = taken[id] ? '' : id;
+        if (d.assignedTo) taken[id] = true;
+      });
+    });
+  }
+  function sortEventOrder(week) {
+    var ids = M.eventIds(week);
+    ids.sort(function (a, b) {
+      var da = M.eventDef(a), db = M.eventDef(b);
+      if (da.dayOffset !== db.dayOffset) return da.dayOffset - db.dayOffset;
+      if (da.kind !== db.kind) return da.kind === 'PT' ? -1 : 1;
+      return String(da.audience || '').localeCompare(String(db.audience || ''));
+    });
+    week.eventOrder = ids;
   }
 
   function reapplyAll(week, docs, resetIds) {
     var w = M.normalizeWeek(week);
+    assignImportedDocs(w, docs);
     var assigned = {};
     (docs || []).forEach(function (d) { if (d.assignedTo) assigned[d.assignedTo] = true; });
     var reset = {};
     (resetIds || []).forEach(function (id) { if (id) reset[id] = true; });
-    M.EVENT_IDS.forEach(function (id) {
+    M.eventIds(w).forEach(function (id) {
       if (assigned[id] || reset[id] || (docs || []).some(function (d) { return d.previousAssignedTo === id; })) resetImportedEvent(w, id);
     });
     applyMeta(w, docs);
@@ -569,6 +649,12 @@
       d.previousAssignedTo = d.assignedTo;
       if (d.assignedTo && d.extracted) applyExtracted(w, d.extracted, d.assignedTo);
     });
+    if ((docs || []).some(function (d) { return d.kind === 'conops' || (d.extracted && d.extracted.kind === 'conops'); })) {
+      M.eventIds(w).forEach(function (id) {
+        if (M.eventDef(id).kind === 'LLAB' && !assigned[id]) w.events[id].enabled = false;
+      });
+    }
+    sortEventOrder(w);
     return w;
   }
 
@@ -630,6 +716,6 @@
     extract: extract, extractConops: extractConops, extractPt: extractPt,
     eventIdFor: eventIdFor, makeDoc: makeDoc, reapplyAll: reapplyAll, resetImportedEvent: resetImportedEvent,
     applyExtracted: applyExtracted, summarize: summarize, parseLooseDate: parseLooseDate, parseWeekNumber: parseWeekNumber,
-    normalizeRange: normalizeRange
+    normalizeRange: normalizeRange, mondayForTrainingWeek: mondayForTrainingWeek, mainLocation: mainLocation
   };
 });
