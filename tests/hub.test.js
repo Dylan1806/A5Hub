@@ -183,7 +183,7 @@ test('POCIC page shows submission process first, then templates in order as down
   const templates = page.indexOf('id="pocic-templates"');
   assert.ok(submit >= 0 && templates > submit);
   assert.ok(page.includes('Coming soon'));
-  assert.ok(page.includes('For now, email all documents to the CONO. Send 2nd and Final Drafts to the CONO and A5/DT.'));
+  assert.ok(page.includes('For now, email all documents to the CONO. Send Objective Proposals, 2nd Draft, and Final Draft CONOPS to the CONO and A5/DT.'));
   assert.ok(page.includes('Clicking a template downloads your own copy to edit.'));
   assert.ok(!/View original/i.test(page));
   assert.strictEqual(pocic.config.submissionProcessUrl, '');
