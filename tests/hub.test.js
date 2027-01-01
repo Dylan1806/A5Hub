@@ -24,9 +24,11 @@ test('homepage primary resources are in the requested order', () => {
   assert.strictEqual(p.llabSchedule.url, 'https://iowastate.sharepoint.com/:x:/s/Detachment250-POCChat/cQo14IU1d7QjQ7H6eQuLs4IWEgUDKcn7SaZmfrKU8HZC49wZjg');
   assert.strictEqual(p.weeklyConops.url, './weekly-conops/');
   assert.strictEqual(p.objectiveGuide.url, 'https://iowastate.sharepoint.com/:b:/r/sites/Detachment250-POCChat/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FDetachment250%2DPOCChat%2FShared%20Documents%2FPOC%20Chat%20%28Active%29%2FA5%20Directorate%2FV1%2E0%5FS27Objective%20Guide%2Epdf&parent=%2Fsites%2FDetachment250%2DPOCChat%2FShared%20Documents%2FPOC%20Chat%20%28Active%29%2FA5%20Directorate&p=true&share=cQqmOp%2Drjw14TKP0gBudLvT3EgUDAR2%5FKhruRX4JkiRqkv8BaQ');
-  assert.strictEqual(p.pocicInformation.url, '');
+  assert.strictEqual(p.pocicInformation.url, './pocic/');
   assert.ok(html.includes(p.objectiveGuide.url.replace(/&/g, '&amp;')));
   assert.ok(html.includes('POCIC Information'));
+  assert.ok(html.includes('<a href="./pocic/">POCIC Information</a>'));
+  assert.ok(!html.includes('POCIC Information — Link coming soon'));
 });
 
 test('trainer and director links preserve existing destinations', () => {
@@ -116,6 +118,7 @@ test('every HTML page cache-busts local CSS and JS and asks browsers not to cach
   const pages = [
     'index.html',
     'weekly-conops/index.html',
+    'pocic/index.html',
     'sheets/index.html',
     'sheets/collector/index.html',
     'opord/index.html'
@@ -162,7 +165,52 @@ test('CONOPS JSON fetch uses no-cache and the shared asset version', async () =>
   }
 });
 
+const pocic = require('../js/pocic.js');
+
+test('POCIC download URLs add download=1 with the correct query separator', () => {
+  const share = 'https://iowastate.sharepoint.com/:w:/s/Detachment250-POCChat/cQoNAcCCiRGTRZlTSo_F5GZ3EgUDqufxnl043p3ESdP5NLknWQ';
+  assert.strictEqual(pocic.downloadUrl(share), share + '?download=1');
+  assert.strictEqual(pocic.downloadUrl(share + '?e=abc'), share + '?e=abc&download=1');
+  assert.strictEqual(pocic.downloadUrl(share + '?web=1'), share + '?download=1');
+  assert.strictEqual(pocic.downloadUrl(share + '?download=1'), share + '?download=1');
+  assert.strictEqual(pocic.downloadUrl(''), null);
+  assert.strictEqual(pocic.downloadUrl('javascript:alert(1)'), null);
+});
+
+test('POCIC page shows submission process first, then templates in order as download links', () => {
+  const page = fs.readFileSync(path.join(root, 'pocic', 'index.html'), 'utf8');
+  const submit = page.indexOf('id="pocic-submit"');
+  const templates = page.indexOf('id="pocic-templates"');
+  assert.ok(submit >= 0 && templates > submit);
+  assert.ok(page.includes('Coming soon'));
+  assert.ok(page.includes('For now, email all documents to the CONO. Send 2nd and Final Drafts to the CONO and A5/DT.'));
+  assert.ok(page.includes('Clicking a template downloads your own copy to edit.'));
+  assert.ok(!/View original/i.test(page));
+  assert.strictEqual(pocic.config.submissionProcessUrl, '');
+  assert.deepStrictEqual(pocic.config.templates.map(x => x.title), [
+    'POCIC Guide',
+    'Objective Proposal Template',
+    'CONOPS Template',
+    'Trainer Responsibilities'
+  ]);
+  const hrefs = [...page.matchAll(/class="pocic-template"[^>]*href="([^"]+)"/g)].map(m => m[1]);
+  assert.deepStrictEqual(hrefs, pocic.config.templates.map(x => pocic.downloadUrl(x.shareUrl)));
+  for (const href of hrefs) {
+    assert.match(href, /[?]download=1$/);
+    assert.ok(!href.includes('&download=1') || href.includes('?'));
+  }
+  const titles = [...page.matchAll(/class="pocic-template-title">([^<]+)</g)].map(m => m[1]);
+  assert.deepStrictEqual(titles, pocic.config.templates.map(x => x.title));
+  const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'pages.yml'), 'utf8');
+  assert.ok(workflow.includes('pocic'));
+});
+
 test('hub and CONOPS boot stay quiet when expected nodes or data are missing', async () => {
+  assert.doesNotThrow(() => pocic.init(null));
+  assert.doesNotThrow(() => pocic.init({
+    getElementById: () => null,
+    createElement: () => ({ appendChild() {}, setAttribute() {} })
+  }));
   assert.doesNotThrow(() => hub.init(null));
   assert.doesNotThrow(() => hub.init({
     getElementById: () => null,

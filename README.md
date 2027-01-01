@@ -10,11 +10,16 @@ Landing page for **AFROTC Detachment 250**. Standalone planning tools and live S
 | `/sheets/collector/` | **Objective Sheet Collector** - combines trainer submission `.json` files (downloaded from the Drive folder) and returned PDF/image sheets into one Excel workbook laid out like the Master Sheet. Runs in the browser. |
 | Objective Tracker | Linked from the hub: <https://dylan1806.github.io/ObjectiveTracker/> (separate repo, has a `← A5 Hub` link back here) |
 | `/weekly-conops/` | **Weekly CONOPS** - features the current or next training week from `data/conops.json`, lists the other weeks, and links the full SharePoint folder. |
+| `/pocic/` | **POCIC Information** - submission process status and downloadable POCIC templates. |
 | Quick links | LLAB Schedule, Weekly CONOPS, S27 Objective Guide, and POCIC Information at the top of the homepage. The S27 Objective Tracker workbook on SharePoint is in the A5 Director folder. |
 
 ## Editing homepage links
 
 Edit `HUB_LINKS` at the top of `js/hub.js`. Set a link's `url` to a full http(s) URL or a relative path starting with `./`. An empty `url` displays **Link coming soon**. The homepage reads all of its links from this object.
+
+## Editing POCIC Information
+
+Edit `POCIC_CONFIG` at the top of `js/pocic.js`. Set `submissionProcessUrl` to a full https:// link when the submission process is ready; leave it as `''` to keep **Coming soon**. Template `shareUrl` values are the original SharePoint sharing links. The page adds `download=1` so each click saves a personal copy. Keep the matching download links in `pocic/index.html` in the same order if you change a template URL.
 
 ## Editing Weekly CONOPS
 

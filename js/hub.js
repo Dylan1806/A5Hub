@@ -25,8 +25,8 @@ var HUB_LINKS = {
     },
     pocicInformation: {
       title: 'POCIC Information',
-      description: 'Access POCIC resources.',
-      url: '',
+      description: 'Download POCIC templates.',
+      url: './pocic/',
       icon: 'people'
     }
   },
